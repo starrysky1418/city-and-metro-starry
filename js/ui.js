@@ -1141,7 +1141,7 @@
     const colorLine = T.chain && net.lines[T.lineChoice];
     const lineColor = colorLine ? colorLine.color : T.nextLineColor(true);
     const nMulti = this.multi ? this.multi.stations.size + this.multi.segs.size : 0;
-    const key = [T.tool, T.chain, T.lineChoice, T.buildType, T.stationSize, T.curveMode, T.newLineSpeed, g.draft ? g.draft.ver : 0, g.clock.y, gridOn, snapOn, lineColor, nMulti, T.meas.pts.length].join('|');
+    const key = [T.tool, T.chain, T.lineChoice, T.buildType, T.stationSize, T.curveMode, T.newLineSpeed, T.newLineSystem, g.draft ? g.draft.ver : 0, g.clock.y, gridOn, snapOn, lineColor, nMulti, T.meas.pts.length].join('|');
     if (key === this._toKey && !el.classList.contains('hidden')) return;
     this._toKey = key;
     const self = this, mc = CFG.metro, y = g.clock.y;
@@ -1160,7 +1160,10 @@
         onclick: function () { CM.Grid.toggleSnap(); snd('soft'); } }, ic('graticule', 14), '吸附交点');
       return [h('span', { class: 'to-sep' }), h('div', { class: 'seg-ctl sm' }, b)];
     };
-    const typeCtl = grp('方式', segc(T.buildType, [['underground', '地下', '造价最高；越江为隧道，可穿越山体与保护建筑'], ['surface', '地面', '造价最低；越江为桥梁，两条地面线不能平交'], ['elevated', '高架', '造价居中；越江为桥梁']], function (v) { T.buildType = v; }));
+    const drawLine = T.tool === 'line' ? T.net().lines[T.lineChoice] || { sys: M.systemOpen(T.newLineSystem, y) ? T.newLineSystem : 'metro' } : null;
+    const drawTypes = M.systemTypes(drawLine);
+    if (!drawTypes.includes(T.buildType)) T.buildType = drawTypes[0];
+    const typeCtl = grp('方式', segc(T.buildType, [['underground', '地下', '造价最高；越江为隧道，可穿越山体与保护建筑'], ['surface', '地面', '造价最低；越江为桥梁，两条地面线不能平交'], ['elevated', '高架', '造价居中；越江为桥梁']].filter(x => drawTypes.includes(x[0])), function (v) { T.buildType = v; }));
     const sizeCtl = function (label) { return grp(label, segc(T.stationSize, ['S', 'M', 'L'].map(function (sz) { return [sz, mc.sizeName[sz].replace('型', ''), mc.sizeName[sz] + '车站：' + U.fmtInt(mc.stationCap[sz]) + ' 人次/时 · 编组上限 ' + mc.carsBySize[sz] + ' 节 · 约 ' + U.fmtMoney(M.stationCost(T.buildType, sz, y))]; }), function (v) { T.stationSize = v; })); };
     this._replacingToolOpts = true;
     try { el.innerHTML = ''; } finally { this._replacingToolOpts = false; }
@@ -1195,9 +1198,19 @@
       // 线形（v2.1）：平滑曲线把 Shift+点击的转弯点当作控制柄；穿点为原画法，曲线逐点穿过转弯点
       const curveCtl = grp('线形', segc(T.curveMode, [['smooth', '平滑', '平滑曲线：直线加圆弧，半径自动取最大。Shift+点击放置转弯点，线路切过转弯点；画好后可拖动调弯'], ['pass', '穿点', '穿过转弯点：线路逐点经过，适合贴着道路走线']], function (v) { T.curveMode = v; CM.Settings.set('curveMode', v); }));
       // 运行速度（v2.5）：新线路在这里选；延长既有线路时沿用该线的速度（在线路详情「列车运营」中调整）
+      const sys = M.system(drawLine);
+      const systems = (CFG.systems?.list || []).filter(id => M.systemOpen(id, y));
+      if (!colorLine && systems.length > 1) el.appendChild(grp('制式', segc(systems.includes(T.newLineSystem) ? T.newLineSystem : 'metro',
+        systems.map(id => [id, CFG.systems[id].short, CFG.systems[id].tip]), id => {
+          T.newLineSystem = id; T.newLineSpeed = null;
+          const types = M.systemTypes({ sys: id });
+          if (!types.includes(T.buildType)) T.buildType = types[0];
+          self.renderToolOpts();
+        })));
+      else if (colorLine && sys) el.appendChild(grp('制式', h('span', { class: 'tag' }, sys.name)));
       const speedCtl = grp('速度', colorLine
         ? h('span', { class: 'tag', 'data-tip': '本线最小转弯半径 ' + M.minRadius(colorLine) + ' m；可在线路详情「列车运营」中调整' }, M.lineKmh(colorLine) + ' km/h')
-        : segc(T.newLineSpeed || 80, mc.speedGrades.filter(function (x) { return !CM.Fleet || CM.Fleet.speedOpen(g, x.kmh).ok; }).map(function (x) { return [x.kmh, String(x.kmh), x.kmh + ' km/h：最小转弯半径 ' + x.minR + ' m，运营成本 ×' + x.ops.toFixed(2)]; }), function (v) { T.newLineSpeed = v; }));
+        : segc(T.newLineSpeed || 80, mc.speedGrades.filter(function (x) { return (!sys?.maxKmh || x.kmh <= sys.maxKmh) && (!CM.Fleet || CM.Fleet.speedOpen(g, x.kmh).ok); }).map(function (x) { return [x.kmh, String(x.kmh), x.kmh + ' km/h：最小转弯半径 ' + x.minR + ' m，运营成本 ×' + x.ops.toFixed(2)]; }), function (v) { T.newLineSpeed = v; }));
       el.append(colorGroup, h('span', { class: 'to-sep' }), typeCtl, sizeCtl('新站'), curveCtl, speedCtl);
       if (T.chain) el.appendChild(h('button', { class:'btn sm' + (T.placingTransition ? ' primary' : ''), 'data-tip':'先选起始方式，点击地图放置坡道起点，再选择后半段方式和下一站。',
         onclick: function () {

@@ -122,6 +122,32 @@
     M({ id: 'tk-10000', maps: ['tk'], name: '东京地铁 10000 系', short: '10000 系', from: 2006, to: 2016, cap: 250, price: 380, ops: 0.88, look: 'whiteNew', desc: '有乐町线、副都心线' }),
     M({ id: 'tk-n1000', maps: ['tk'], name: '东京地铁 1000 系（复古涂装）', short: '新 1000 系', from: 2012, to: 2017, cap: 220, price: 360, ops: 0.86, max: 6, look: 'paint', lookX: { body: '#f2b100', band: '#3a3634' }, desc: '银座线的复古黄色新车' }),
     M({ id: 'tk-13000', maps: ['tk'], name: '东京地铁 13000 系', short: '13000 系', from: 2016, to: 9999, cap: 250, price: 400, ops: 0.84, look: 'paint', desc: '日比谷线的新车' }),
+    // Regional rolling stock adapted from VinsonFung web 3.1 (9498a931d).
+    M({ id: 'fs-gf-b', maps: ['gf', 'gz', 'fs'], name: '广佛线 B 型车', short: '广佛 B 型', from: 2010, to: 9999, cap: 250, price: 360, ops: 0.9, max: 6, look: 'whiteNew', lookX: { band: '#b5bd00' }, desc: '广佛线开通时的 4 节 B 型车，车身是黄绿色带，跨城运营' }),
+    M({ id: 'fs-a3', maps: ['gz', 'gf', 'fs'], name: '佛山地铁 A 型（3 号线）', short: '3 号线 A 型', from: 2021, to: 9999, cap: 310, price: 410, ops: 0.86, look: 'whiteNew', lookX: { band: '#0f7ac6' }, desc: '贯穿禅城、新城与顺德的 3 号线使用的 6 节 A 型车' }),
+    M({ id: 'hk-lrv1', maps: ['hk'], sys: 'lrt', name: '香港轻铁一期车（康明）', short: '一期轻铁车', from: 1984, to: 1997, cap: 200, price: 300, ops: 1, life: 30, max: 2, kmh: 70, look: 'white', lookX: { band: '#d3a809' }, desc: '1988 年轻铁通车时的单节铰接车，白色车身配黄色腰带，可以两节连挂' }),
+    M({ id: 'hk-lrv2', maps: ['hk'], sys: 'lrt', name: '香港轻铁二期车（川崎重工）', short: '二期轻铁车', from: 1992, to: 9999, cap: 200, price: 320, ops: 0.95, max: 2, kmh: 70, look: 'steel', lookX: { band: '#d3a809' }, desc: '1990 年代增购的轻铁车，用在天水围支线' }),
+    M({ id: 'hk-lrv-new', maps: ['hk'], sys: 'lrt', name: '香港轻铁新一代车（中车）', short: '新轻铁车', from: 2021, to: 9999, cap: 210, price: 340, ops: 0.86, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#d3a809' }, desc: '替换一期车的新一代轻铁车，空调与乘客信息更好' }),
+    M({ id: 'sy-variotram', maps: ['sy'], sys: 'lrt', name: 'Variotram 轻轨车（阿德特兰兹）', short: 'Variotram', from: 1997, to: 2015, cap: 200, price: 300, ops: 1, life: 30, max: 2, kmh: 70, look: 'white', lookX: { band: '#e4002b' }, desc: '1997 年轻轨通车时的低地板铰接车' }),
+    M({ id: 'sy-urbos', maps: ['sy'], sys: 'lrt', name: 'Urbos 3 轻轨车（CAF）', short: 'Urbos 3', from: 2014, to: 9999, cap: 220, price: 330, ops: 0.9, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#e4002b' }, desc: '内西轻轨换上的新车，后来也用在帕拉马塔' }),
+    M({ id: 'sy-citadis', maps: ['sy'], sys: 'lrt', name: 'Citadis X05 轻轨车（阿尔斯通）', short: 'Citadis X05', from: 2019, to: 9999, cap: 225, price: 340, ops: 0.86, max: 2, kmh: 70, look: 'future', lookX: { band: '#e4002b' }, desc: '乔治街轻轨的车，两列连挂约 450 人，市中心一段用地面供电' }),
+    M({ id: 'sg-cx100', maps: ['sg', 'sg1980'], sys: 'lrt', name: '轻轨 C801（庞巴迪 CX-100）', short: 'C801', from: 1995, to: 9999, cap: 105, price: 250, ops: 0.95, life: 30, max: 2, kmh: 60, look: 'white', lookX: { band: '#748477' }, desc: '武吉班让轻轨的全自动胶轮车，车身小、转弯半径小' }),
+    M({ id: 'sg-crystal', maps: ['sg', 'sg1980'], sys: 'lrt', name: '轻轨 C810（三菱 Crystal Mover）', short: 'C810', from: 2003, to: 9999, cap: 105, price: 260, ops: 0.9, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#748477' }, desc: '盛港、榜鹅轻轨的全自动胶轮车，2016 年起两节连挂' }),
+    M({ id: 'pa-tfs', maps: ['pa'], sys: 'tram', name: 'TFS 标准有轨电车（阿尔斯通）', short: 'TFS', from: 1990, to: 2012, cap: 180, price: 280, ops: 1, life: 30, max: 2, kmh: 70, look: 'white', lookX: { band: '#5bb5e0' }, desc: '法国标准有轨电车，T1 通车时的车，中间段为低地板' }),
+    M({ id: 'pa-citadis302', maps: ['pa'], sys: 'tram', name: 'Citadis 302 有轨电车（阿尔斯通）', short: 'Citadis 302', from: 2003, to: 9999, cap: 200, price: 300, ops: 0.92, max: 2, kmh: 70, look: 'steel', lookX: { band: '#5bb5e0' }, desc: '全低地板的五模块电车，用在 T2 等郊区线' }),
+    M({ id: 'pa-citadis402', maps: ['pa'], sys: 'tram', name: 'Citadis 402 有轨电车（阿尔斯通）', short: 'Citadis 402', from: 2006, to: 9999, cap: 300, price: 380, ops: 0.88, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#5bb5e0' }, desc: '元帅大道 T3 的长编组电车，约 43 m、300 人' }),
+    M({ id: 'tj-dk', maps: ['tj'], name: '天津地铁早期电动车（长春客车厂）', short: '早期车', from: 1980, to: 2001, cap: 220, price: 200, ops: 1.02, life: 30, max: 4, kmh: 80, look: 'classicLine', desc: '1984 年旧地铁全线通车时的国产电动车，4 节编组' }),
+    M({ id: 'tj-b', maps: ['tj'], name: '天津地铁 B 型车（1 号线）', short: '天津 B 型', from: 2005, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', desc: '2006 年 1 号线通车时的 B 型车，6 节编组' }),
+    M({ id: 'tj-rapid100', maps: ['tj'], sys: 'rapid', name: '津滨快线 B 型车（长春客车厂）', short: '津滨快车', from: 2000, to: 2018, cap: 230, price: 380, ops: 1, life: 30, max: 6, kmh: 100, look: 'steel', lookX: { band: '#0f6eb6' }, desc: '津滨轻轨（今 9 号线）一类快线用的 B 型车，最高 100 km/h' }),
+    M({ id: 'tj-rapid120', maps: ['tj'], sys: 'rapid', name: '市域快线 B 型车（120 km/h）', short: '市域 120', from: 2010, to: 9999, cap: 230, price: 420, ops: 0.95, max: 8, kmh: 120, look: 'whiteNew', lookX: { band: '#0f6eb6' }, desc: '市域线路用的快速 B 型车，最高 120 km/h' }),
+    M({ id: 'tj-rapid160', maps: ['tj'], sys: 'rapid', name: '市域 D 型车（160 km/h）', short: '市域 D 型', from: 2019, to: 9999, cap: 230, price: 480, ops: 0.9, max: 8, kmh: 160, look: 'future', lookX: { band: '#0f6eb6' }, desc: '为京津冀市域快线研制的 D 型车，最高 160 km/h，站距大的线路才开得出速度' }),
+    M({ id: 'ld-dlr-p86', maps: ['ld'], sys: 'lrt', name: '码头区轻轨 P86 型（约克）', short: 'P86', from: 1984, to: 1995, cap: 170, price: 240, ops: 1, life: 25, max: 3, kmh: 80, look: 'paint', lookX: { body: '#e21836', band: '#1d1d1b' }, desc: '1987 年通车时的第一批无人驾驶轻轨车，红色车身，单节运行' }),
+    M({ id: 'ld-dlr-b90', maps: ['ld'], sys: 'lrt', name: '码头区轻轨 B90 型（BN）', short: 'B90', from: 1991, to: 9999, cap: 180, price: 260, ops: 0.9, max: 3, kmh: 80, look: 'paint', lookX: { body: '#e21836', band: '#1d1d1b' }, desc: '延伸到银行与贝克顿时增购的车，2011 年起三节连挂' }),
+    M({ id: 'ld-dlr-b07', maps: ['ld'], sys: 'lrt', name: '码头区轻轨 B2007 型（庞巴迪）', short: 'B2007', from: 2007, to: 9999, cap: 190, price: 280, ops: 0.85, max: 3, kmh: 80, look: 'whiteNew', lookX: { band: '#00a4a7' }, desc: '为奥运与三节编组增购的新车' }),
+    M({ id: 'cq-b', maps: ['cq'], name: '重庆地铁 B 型车（1 号线）', short: '重庆 B 型', from: 2010, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', lookX: { band: '#e4002b' }, desc: '2011 年 1 号线通车时的 6 节 B 型车，6 号线早期也用 B 型车' }),
+    M({ id: 'cq-as', maps: ['cq'], name: '重庆地铁 As 型车', short: '重庆 As 型', from: 2016, to: 9999, cap: 290, price: 420, ops: 0.88, max: 8, kmh: 100, look: 'whiteNew', lookX: { band: '#7a4b9c' }, desc: '5、10 号线以后的 As 型车，车宽 3 m、车身比 A 型短，8 节编组，最高 100 km/h，适合坡大弯多的山城线路' }),
+    M({ id: 'cq-mono2', maps: ['cq'], sys: 'mono', name: '跨座式单轨车（2 号线，日立技术）', short: '2 号线单轨', from: 2000, to: 2018, cap: 150, price: 300, ops: 0.95, life: 30, max: 6, kmh: 75, look: 'paint', lookX: { body: '#e9eef0', band: '#00a651' }, desc: '2005 年 2 号线通车时的跨座式单轨车，长春客车厂引进日立技术制造，橡胶轮跨在轨道梁上行驶，爬坡和过弯能力强、噪声小；起初 4 节编组，后来加长到 6 节' }),
+    M({ id: 'cq-mono3', maps: ['cq'], sys: 'mono', name: '跨座式单轨车（3 号线，国产化）', short: '3 号线单轨', from: 2010, to: 9999, cap: 155, price: 320, ops: 0.9, max: 8, kmh: 75, look: 'whiteNew', lookX: { band: '#0072bc' }, desc: '2011 年 3 号线通车时的国产化单轨车，后来改为 8 节编组；3 号线是世界上运营里程最长的跨座式单轨线路之一' }),
   ];
   // 始终保留原文，交给共享翻译层显示，切换语言后可恢复且不改存档。
   F.nameOf = function (m) { return m.name; };
@@ -164,7 +190,7 @@
     return y >= m.from && y <= m.to && (!m.maps || m.maps.includes(mapId));
   };
   const available = function (m, mapId, y, g) {
-    if (g && m.kmh > 80 && !F.speedOpen(g, m.kmh).ok) return false;
+    if (g && !m.sys && m.kmh > 80 && !F.speedOpen(g, m.kmh).ok) return false;
     return yearAvailable(m, mapId, y) || !!(g && !m.maps && m.kmh > 80);
   };
   F.available = function (mapId, y, g) {
@@ -178,8 +204,9 @@
   };
   // 推荐车型（随线配车用）：本城当年最新的真实车型，没有则用通用车型里最新的
   // need：线路运行速度超过 80 km/h 时，车型的最高速度不能低于它（v2.5）
-  F.recommend = function (mapId, y, need, g) {
-    const a = F.available(mapId, y, g);
+  const matchSystem = (m, line) => (m.sys || 'metro') === CM.Metro.systemId(line);
+  F.recommend = function (mapId, y, need, g, line) {
+    const a = F.available(mapId, y, g).filter(m => matchSystem(m, line));
     if (need > 80) {
       const fast = a.filter(m => m.kmh >= need).sort((a, b) => a.kmh - b.kmh);
       if (fast.length) return fast[0];
@@ -187,11 +214,11 @@
     return a.find(m => m.kmh < 160 && (m.kmh <= 80 || yearAvailable(m, mapId, y))) || BY.get('gen-early');
   };
   // 列车能否在这条路线上运行：编组不超过站台，最高速度不低于线路运行速度（只对高于 80 km/h 的线路要求）
-  const tooSlow = function (t, rt) { return rt.kmh > 80 && F.model(t.model).kmh < rt.kmh; };
+  const tooSlow = function (t, rt) { return !matchSystem(F.model(t.model), rt.line) || rt.kmh > 80 && F.model(t.model).kmh < rt.kmh; };
   // 某年代的车型（旧存档与开局既有线路的车队）：当年可买的推荐车型；早于所有车型时取最早的通用车
-  F.eraModel = function (mapId, y) {
-    const a = F.available(mapId, y).filter(m => m.kmh < 160); if (a.length) return a[0];
-    const own = MODELS.filter(function (m) { return (!m.maps || m.maps.indexOf(mapId) >= 0) && m.from <= y; }).sort(function (a, b) { return b.from - a.from; });
+  F.eraModel = function (mapId, y, line) {
+    const a = F.available(mapId, y).filter(m => m.kmh < 160 && matchSystem(m, line)); if (a.length) return a[0];
+    const own = MODELS.filter(function (m) { return (!m.maps || m.maps.indexOf(mapId) >= 0) && m.from <= y && matchSystem(m, line); }).sort(function (a, b) { return b.from - a.from; });
     return own[0] || BY.get('gen-early');
   };
   // 价格：每节价格 × 节数 × 本城造价水平 × 当年造价指数
@@ -202,7 +229,7 @@
     const y = g.clock.y;
     let best = null;
     for (const m of F.available(g.mapId, y, g)) {
-      if (rt.kmh > 80 && m.kmh < rt.kmh) continue;
+      if (!matchSystem(m, rt.line) || rt.kmh > 80 && m.kmh < rt.kmh) continue;
       const cars = Math.min(maxCars, m.max);
       if (cars < minCars || m.cap * cars < minCapacity) continue;
       const ops = m.ops / m.cap, price = F.price(g, m, cars, y);
@@ -271,7 +298,7 @@
       if (nd === 1) { fp.avail[1] = fp.avail[0]; fp.units[1] = fp.units[0]; }
       if (draft && !rt.svc) {   // 预测：随线配车会把全程交路的列车补到最低需要（用推荐车型）；加开的交路由玩家配车
         const fit = F.autoModel(g, rt);
-        const m = fit?.m || F.recommend(g.mapId, y, rt.kmh, g), c = fit?.cars || Math.min(rt.cars, m.max);
+        const m = fit?.m || F.recommend(g.mapId, y, rt.kmh, g, rt.line), c = fit?.cars || Math.min(rt.cars, m.max);
         for (let d = 0; d < nd; d++) { const add = Math.max(0, fp.floor - fp.avail[d]); fp.avail[d] += add; n += add; cap += add * m.cap * c; cars += add * c; ops += add * m.ops; }
         if (nd === 1) fp.avail[1] = fp.avail[0];
       }
@@ -302,7 +329,7 @@
       const net = g.model.net, C = net && net.C, res = g.model.results || g.model.ctxs;
       if (C) C.routes.forEach(function (rt, r) {
         if (rt.line.rail) return;
-        const built = (CM.Agents && CM.Agents.lineBuiltYear(g.net, rt.lineId)) || CFG.START.y, by = Math.max(built, g.clock.y - 25), m0 = g.net.lines[rt.lineId] && g.net.lines[rt.lineId].model0, mdl = (m0 && MODELS.find(function (x) { return x.id === m0; })) || F.eraModel(g.mapId, by), cars = Math.min(rt.cars, mdl.max);
+        const built = (CM.Agents && CM.Agents.lineBuiltYear(g.net, rt.lineId)) || CFG.START.y, by = Math.max(built, g.clock.y - 25), m0 = g.net.lines[rt.lineId] && g.net.lines[rt.lineId].model0, mdl = (m0 && MODELS.find(function (x) { return x.id === m0; })) || F.eraModel(g.mapId, by, rt.line), cars = Math.min(rt.cars, mdl.max);
         for (let d = 0; d < (rt.loop ? 2 : 1); d++) {
           let f = 0; for (const dt of ['wd', 'we']) for (const P of res[dt].per) if (P && P.freq && P.freq.length === C.routes.length) f = Math.max(f, P.freqDir && P.freqDir.length === 2 * C.routes.length ? P.freqDir[2 * r + d] : P.freq[r]);
           const need = Math.max(F.floorNeed(rt), Math.ceil(f * rt.cycleSec / 3600 - 1e-6)), n = need + Math.max(1, Math.round(need * 0.1));
@@ -409,6 +436,7 @@
   F.buy = function (g, lid, svc, modelId, cars, n, deferFleetUpdate) {
     const m = F.model(modelId), y = g.clock.y;
     if (!available(m, g.mapId, y, g)) return { error: F.nameOf(m) + ' 现在买不到' };
+    if (lid && (!g.net.lines[lid] || !matchSystem(m, g.net.lines[lid]))) return { error: '车型与线路制式不兼容' };
     if (cars > m.max) return { error: F.shortOf(m) + ' 最长 ' + m.max + ' 节' };
     const cost = F.price(g, m, cars, y) * n;
     if (!g.econ.isFree() && !g.econ.canAffordBuild(cost)) return { error: '资金不足：需要 ' + U.fmtMoney(cost) };
@@ -428,7 +456,7 @@
     for (const [id, order] of Object.entries(net.trainOrders || {})) {
       const m = F.model(order.model), y = g.clock.y;
       const label = '购置列车 · ' + m.short + ' ' + order.cars + ' 节 × ' + order.n + ' 列';
-      if (!available(m, g.mapId, y, g) || (order.lid && !net.lines[order.lid])) {
+      if (!available(m, g.mapId, y, g) || (order.lid && (!net.lines[order.lid] || !matchSystem(m, net.lines[order.lid])))) {
         ev.conflicts.push({ kind:'order', ref:id, n:ev.conflicts.length + 1, msg:label + '：车型当前不可购入或目标线路已移除' });
       }
       const amount = F.price(g, m, order.cars, y) * order.n;
@@ -454,7 +482,7 @@
   };
   F.move = function (g, ids, lid, svc) {
     let n = 0;
-    for (const t of g.fleet.trains) if (ids.indexOf(t.id) >= 0) { t.line = lid || null; t.svc = lid ? svc : null; n++; }
+    for (const t of g.fleet.trains) if (ids.indexOf(t.id) >= 0 && (!lid || g.net.lines[lid] && matchSystem(F.model(t.model), g.net.lines[lid]))) { t.line = lid || null; t.svc = lid ? svc : null; n++; }
     if (n) changed(g); return n;
   };
   // 车辆段智能分配（v2.6.1 玩家反馈）：闲置列车一列一列分给高峰缺口比例最大的交路，只分站台放得下、速度够的车，优先运力大的车；
@@ -469,7 +497,7 @@
           maxCars:s.maxCars, load, ids:[], stuck:false, purchaseLimit:s.incompatible ? Math.max(0, s.floor - s.avail) : s.short });
       }
     }
-    const fit = function (t, x) { return t.cars <= x.maxCars && (x.rt.kmh <= 80 || F.model(t.model).kmh >= x.rt.kmh); };
+    const fit = function (t, x) { return t.cars <= x.maxCars && !tooSlow(t, x.rt); };
     for (;;) {
       let best = null, bs = 0;
       for (const x of needs) { if (x.short <= 0 || x.stuck) continue; const v = Math.min(x.load, 3) + x.short / Math.max(1, x.need); if (v > bs) { bs = v; best = x; } }
@@ -584,7 +612,7 @@
     for (const { lid, s } of routes) {
       const short = s.units.filter(t => t.cars < s.maxCars).sort((a, b) => a.cap - b.cap);
       for (const t of short) {
-        const fit = m => s.rt.kmh <= 80 || m.kmh >= s.rt.kmh;
+        const fit = m => matchSystem(m, s.rt.line) && (s.rt.kmh <= 80 || m.kmh >= s.rt.kmh);
         const index = idle.findIndex(car => car.cars > t.cars && car.cars <= s.maxCars && fit(F.model(car.model)) && F.capOf(car) > t.cap && !F.overAge(g, car));
         if (index >= 0) {
           const [car] = idle.splice(index, 1);
@@ -858,9 +886,10 @@
     const g = this.g(), self = this, MM = CM.Metro, net = g.draft ? g.draft.net : g.net, L = net.lines[lid], cur = MM.lineKmh(L);
     const tracks = MM.lineSegs(net, lid), overrides = tracks.filter(s => s.speed);
     let tight = Infinity; for (const s of tracks) { if (s.speed) continue; const v = MM.segGeom(net, s, g.city).minRadiusM; if (isFinite(v)) tight = Math.min(tight, v); }
-    const ctl = h('div', { class: 'seg-ctl sm' }, CFG.metro.speedGrades.map(function (x) {
-      const open = F.speedOpen(g, x.kmh), over = isFinite(tight) && tight < x.minR, on = cur === x.kmh;
-      const tip = x.kmh + ' km/h：最小转弯半径 ' + x.minR + ' m，运营成本 ×' + x.ops.toFixed(2) + (x.track ? '，轨道造价附加 ' + Math.round(x.track * 100) + '%' : '') + (open.ok ? '' : '；' + speedHint(open)) + (over ? '；本线最急处约 ' + Math.round(tight) + ' m，要先放缓弯道' : '');
+    const ctl = h('div', { class: 'seg-ctl sm' }, CFG.metro.speedGrades.filter(x => x.kmh <= (CM.Metro.system(L)?.maxKmh ?? Infinity)).map(function (x) {
+      const minR = Math.round(x.minR * (MM.system(L)?.minRK || 1));
+      const open = F.speedOpen(g, x.kmh), over = isFinite(tight) && tight < minR, on = cur === x.kmh;
+      const tip = x.kmh + ' km/h：最小转弯半径 ' + minR + ' m，运营成本 ×' + x.ops.toFixed(2) + (x.track ? '，轨道造价附加 ' + Math.round(x.track * 100) + '%' : '') + (open.ok ? '' : '；' + speedHint(open)) + (over ? '；本线最急处约 ' + Math.round(tight) + ' m，要先放缓弯道' : '');
       return h('button', { class: on ? 'on' : '', disabled: on || open.ok ? null : true, 'data-tip': tip, 'data-silent': '1', onclick: function () {
         if (on) return;
         const r = g.edit(function (n) { const l = n.lines[lid]; if (!l) return { error: '线路不存在' }; if (x.kmh === 80) delete l.speed; else l.speed = x.kmh; });
@@ -1078,7 +1107,7 @@
   // 购买列车（lid 为空时买入车辆段）
   UI.prototype.showTrainShop = function (lid, svc, svcName, maxCars) {
     const g = this.g(), self = this, y = g.clock.y, lineKmh = lid ? (F.lineInfo(g, lid) || []).find(x => x.id === svc)?.rt.kmh || 80 : 80;
-    const fast = m => lineKmh <= 80 || m.kmh >= lineKmh;
+    const fast = m => (!lid || matchSystem(m, g.net.lines[lid])) && (lineKmh <= 80 || m.kmh >= lineKmh);
     const list = F.available(g.mapId, y, g).filter(fast), soon = F.upcoming(g.mapId, y, g).filter(fast), col = lineColor(g, lid);
     const lockLabel = m => m.kmh > 80 && !F.speedOpen(g, m.kmh).ok ? speedHint(F.speedOpen(g, m.kmh)) : m.from + ' 年开放';
     let sel = list[0], cars = Math.min(maxCars, sel ? sel.max : 6), n = 1;
@@ -1153,10 +1182,11 @@
         const svcLabel = L && s.svc ? (F.lineInfo(g, s.line) || []).filter(function (x) { return x.id === s.svc; }).map(function (x) { return x.name; })[0] : null;
         box.appendChild(h('div', { class: 'fl-h' }, svcLabel || (L ? L.name : '车辆段（闲置）'), use ? h('span', { class: 'tiny muted', style: { marginLeft: '8px' } }, use) : null));
         for (const x of groupTrains(g, s.list)) {
-          const tooLong = x.cars > maxCars, slow = lineKmh > 80 && x.m.kmh < lineKmh, ok = !tooLong && !slow;
+          const wrong = !matchSystem(x.m, g.net.lines[lid]);
+          const tooLong = x.cars > maxCars, slow = lineKmh > 80 && x.m.kmh < lineKmh, ok = !wrong && !tooLong && !slow;
           box.appendChild(h('div', { class: 'fo-unit' },
             h('span', { class: 'fo-pic', html: F.sideSVG(x.m, lineColor(g, lid), 84) }),
-            h('div', { class: 'grow' }, h('b', null, F.shortOf(x.m) + ' · ' + x.cars + ' 节 × ' + x.ids.length), ok ? null : h('small', { class: 'bad' }, tooLong ? '编组超过本线站台长度（最长 ' + maxCars + ' 节）' : '最高 ' + x.m.kmh + ' km/h，低于本线运行速度 ' + lineKmh + ' km/h')),
+            h('div', { class: 'grow' }, h('b', null, F.shortOf(x.m) + ' · ' + x.cars + ' 节 × ' + x.ids.length), ok ? null : h('small', { class: 'bad' }, wrong ? '车型与线路制式不兼容' : tooLong ? '编组超过本线站台长度（最长 ' + maxCars + ' 节）' : '最高 ' + x.m.kmh + ' km/h，低于本线运行速度 ' + lineKmh + ' km/h')),
             h('button', { class: 'btn sm', disabled: ok ? null : true, onclick: function () { sfx('trainMove'); F.move(g, [x.ids[x.ids.length - 1]], lid, svc); draw(); self.markUnsaved(); } }, '调入 1 列'),
             x.ids.length > 1 ? h('button', { class: 'btn sm ghost', disabled: ok ? null : true, onclick: function () { sfx('trainMove'); F.move(g, x.ids.slice(), lid, svc); draw(); self.markUnsaved(); } }, '全部') : null));
         }

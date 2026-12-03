@@ -363,7 +363,7 @@
       if (m.type === 'load') {
         // 客流沿最短路树回溯：只用本段的路径表，结果与路径表一起交还（路径表留给同一输入的下一轮）
         const out = { load: new Float32Array(net.nE), accN: work.accN, stIn: new Float32Array(N), stOut: new Float32Array(N) };
-        metroLoadBlock(N, nn, net.eFrom, net.exits, m.D, m.s0, m.pred, m.order, m.nOrd, m.s0, m.s0, m.s1, out);
+        metroLoadBlock(N, nn, net, m.cost, m.D, m.s0, m.pred, m.order, m.nOrd, m.s0, m.s0, m.s1, out);
         postMessage({ req: m.req, part: m.part, s0: m.s0, s1: m.s1, load: out.load, stIn: out.stIn, stOut: out.stOut, pred: m.pred, order: m.order, nOrd: m.nOrd, D: m.D }, [out.load.buffer, out.stIn.buffer, out.stOut.buffer, m.pred.buffer, m.order.buffer, m.nOrd.buffer, m.D.buffer]);
         return;
       }
@@ -424,12 +424,12 @@
       this.pump(); return req;
     },
     // 提交客流回溯：路径表交给线程，算完连同各段的区间客流一起交还
-    submitLoad: function (net, parts, D, N) {
+    submitLoad: function (net, parts, D, N, cost) {
       let nid = this.keys.get(net); if (!nid) { nid = ++this.netSeq; this.keys.set(net, nid); }
       const req = { id: ++this.seq, net: net, nid: nid, parts: [], left: 0, done: false, failed: false };
       parts.forEach(function (p, i) {
         req.left++; req.parts.push(null);
-        this.queue.push({ type: 'load', req: req, part: i, s0: p.s0, s1: p.s1, D: D.slice(p.s0 * N, p.s1 * N), pred: p.store.pred, order: p.store.order, nOrd: p.store.nOrd });
+        this.queue.push({ type: 'load', req: req, part: i, s0: p.s0, s1: p.s1, D: D.slice(p.s0 * N, p.s1 * N), cost, pred: p.store.pred, order: p.store.order, nOrd: p.store.nOrd });
       }, this);
       if (!req.left) req.done = true;
       this.pump(); return req;
@@ -441,10 +441,10 @@
         try {
           if (s.netId !== j.req.nid) {
             const n = j.req.net;
-            s.w.postMessage({ type: 'net', id: j.req.nid, net: { N: n.N, nNodes: n.nNodes, nE: n.nE, outStart: n.outStart, outEdge: n.outEdge, eTo: n.eTo, eKm: n.eKm, eFrom: n.eFrom, exits: n.exits } });
+            s.w.postMessage({ type: 'net', id: j.req.nid, net: { N: n.N, nNodes: n.nNodes, nE: n.nE, outStart: n.outStart, outEdge: n.outEdge, eTo: n.eTo, eKm: n.eKm, eFrom: n.eFrom, exits: n.exits, inStart: n.inStart, inEdge: n.inEdge } });
             s.netId = j.req.nid;
           }
-          if (j.type === 'load') { s.w.postMessage({ type: 'load', id: j.req.nid, req: j.req.id, part: j.part, s0: j.s0, s1: j.s1, D: j.D, pred: j.pred, order: j.order, nOrd: j.nOrd }, [j.D.buffer, j.pred.buffer, j.order.buffer, j.nOrd.buffer]); j.D = j.pred = j.order = j.nOrd = null; }
+          if (j.type === 'load') { s.w.postMessage({ type: 'load', id: j.req.nid, req: j.req.id, part: j.part, s0: j.s0, s1: j.s1, D: j.D, cost: j.cost, pred: j.pred, order: j.order, nOrd: j.nOrd }, [j.D.buffer, j.pred.buffer, j.order.buffer, j.nOrd.buffer]); j.D = j.pred = j.order = j.nOrd = null; }
           else {
             const u = j.reuse, tr = u ? [u.pred.buffer, u.order.buffer, u.nOrd.buffer] : [];
             s.w.postMessage({ type: 'skim', id: j.req.nid, req: j.req.id, part: j.part, s0: j.s0, s1: j.s1, cost: j.cost, tAct: j.tAct, tpen: j.tpen, reuse: u }, tr); j.reuse = null;
@@ -518,40 +518,50 @@
         // 地铁出行习惯（v2.3）：两端车站周边的成熟度（0–1）；偏好只加在地铁与开车的比较上，并有一部分非地铁出行不再上路
         const hb = habit ? (habit[ho] + habit[hd]) * 0.5 : 0;
         if (hb > 0) roadF *= 1 - habLite * hb;
-        let mTime = 0, fare = 0, mKm = 0, bs = -1, bt = -1, q = 0, pMc = 0;
-        let gtBest = gtCar, ind = 0, indSh = 0, indLz = 0;
+        let mTime = 0, fare = 0, mKm = 0, q = 0, pMc = 0;
+        let gtBest = gtCar, ind = 0, indSh = 0, indLz = 0, stationMix = 0, mixWeight = 0, mixBest = INF;
         if (acc && (accOk || (o < Z && d < Z))) {
           const fo = zCov[o] || 0, fd = zCov[d] || 0;
           const lo = zl[o], ld = zl[d];
           if (fo > 0 && fd > 0 && lo && ld) {
-            let best = INF, bw = 0;
-            const pair = o * NZ + d, cached = choices[pair];
-            let winner = -1;
-            if (cached >= 0) {
-              const A = lo[cached >> 2], Bq = ld[cached & 3];
-              bs = A.s; bt = Bq.s; bw = A.w + Bq.w;
-              best = walkW * bw + gtS[bs * N + bt];
-            } else if (cached === -2) for (let a = 0; a < lo.length; a++) {
-              const A = lo[a], row = A.s * N;
-              for (let b = 0; b < ld.length; b++) {
-                const Bq = ld[b];
-                if (A.s === Bq.s) continue;
-                const g = gtS[row + Bq.s];
-                if (g >= INF) continue;
-                const w = walkW * (A.w + Bq.w) + g;
-                if (w < best) { best = w; bs = A.s; bt = Bq.s; bw = A.w + Bq.w; winner = (a << 2) | b; }
+            const pair = o * NZ + d;
+            stationMix = choices[pair];
+            if (stationMix === -2) {
+              let best = INF, c0 = 0, c1 = 0, c2 = 0, w0 = 0, w1 = 0, w2 = 0;
+              for (let a = 0; a < lo.length; a++) for (let b = 0; b < ld.length; b++) {
+                const A = lo[a], Bq = ld[b], travel = gtS[A.s * N + Bq.s];
+                if (A.s !== Bq.s && travel < INF) best = Math.min(best, walkW * (A.w + Bq.w) + travel);
               }
+              if (best < INF) for (let a = 0; a < lo.length; a++) for (let b = 0; b < ld.length; b++) {
+                const A = lo[a], Bq = ld[b], travel = gtS[A.s * N + Bq.s];
+                const gap = walkW * (A.w + Bq.w) + travel - best;
+                if (A.s === Bq.s || travel >= INF || gap > 12) continue;
+                const code = 1 + (a << 2) + b, w = Math.max(0.01, A.share * Bq.share) * Math.exp(-0.2 * gap);
+                if (w > w0) { c2 = c1; w2 = w1; c1 = c0; w1 = w0; c0 = code; w0 = w; }
+                else if (w > w1) { c2 = c1; w2 = w1; c1 = code; w1 = w; }
+                else if (w > w2) { c2 = code; w2 = w; }
+              }
+              stationMix = choices[pair] = c0 | (c1 << 5) | (c2 << 10);
             }
-            if (cached === -2) choices[pair] = winner;
-            if (bs >= 0) {
-              mKm = kmS[bs * N + bt];
-              fare = fareFlat;
-              let fareN = 0;
-              if (fareInc > 0 && mKm > fareKm0) { fareN = Math.ceil((mKm - fareKm0) / fareStep - 1e-9); fare += fareN * fareInc; if (fareCap > 0 && fare > fareCap) fare = fareCap; }
-              const gtM = best + fareTab[fareN > fareTabN ? fareTabN : fareN];
+            if (stationMix > 0) {
+              let gtM = 0;
+              for (let bits = stationMix; bits; bits >>= 5) {
+                const code = (bits & 31) - 1, A = lo[code >> 2], Bq = ld[code & 3];
+                mixBest = Math.min(mixBest, walkW * (A.w + Bq.w) + gtS[A.s * N + Bq.s]);
+              }
+              for (let bits = stationMix; bits; bits >>= 5) {
+                const code = (bits & 31) - 1, A = lo[code >> 2], Bq = ld[code & 3], ix = A.s * N + Bq.s;
+                const cost = walkW * (A.w + Bq.w) + gtS[ix];
+                const weight = Math.max(0.01, A.share * Bq.share) * Math.exp(-0.2 * (cost - mixBest));
+                const km = kmS[ix], n = fareInc > 0 && km > fareKm0 ? Math.ceil((km - fareKm0) / fareStep - 1e-9) : 0;
+                const price = fareCap > 0 ? Math.min(fareCap, fareFlat + n * fareInc) : fareFlat + n * fareInc;
+                gtM += weight * (cost + fareTab[Math.min(n, fareTabN)]);
+                fare += weight * price; mKm += weight * km; mTime += weight * (A.w + Bq.w + tmS[ix]);
+                mixWeight += weight;
+              }
+              gtM /= mixWeight; fare /= mixWeight; mKm /= mixWeight; mTime /= mixWeight;
               pMc = 1 / (1 + Math.exp(theta * (gtM - gtCar - habAsc * hb)));
               q = fo * fd * pMc;
-              mTime = bw + tmS[bs * N + bt];
               if (gtM < gtBest) gtBest = gtM;
               // 地铁改善可达性带来的新增购物、休闲出行（Logit 组合效用的改善，按覆盖比例折算；有上限）
               if (comp[SH] > 0 || comp[LZ] > 0) {
@@ -565,7 +575,14 @@
         }
         const metroB = F0 * q, indM = ind * pMc;
         const F = F0 + ind, metro = metroB + indM;
-        if (metro > 0) DS[bs * N + bt] += metro;
+        if (metro > 0 && stationMix > 0) {
+          const lo = zl[o], ld = zl[d];
+          for (let bits = stationMix; bits; bits >>= 5) {
+            const code = (bits & 31) - 1, A = lo[code >> 2], Bq = ld[code & 3], ix = A.s * N + Bq.s;
+            const weight = Math.max(0.01, A.share * Bq.share) * Math.exp(-0.2 * (walkW * (A.w + Bq.w) + gtS[ix] - mixBest));
+            DS[ix] += metro * weight / mixWeight;
+          }
+        }
         const car = F - metro;
         // roadKeep（v2.6，伦敦）：改乘地铁的人空出的路面，有这样一部分又被别的车辆占满（公交与电车竞争、被压抑的小汽车出行），道路不会同比变空
         const onRoad = car + metro * roadKeep;
@@ -641,17 +658,40 @@
   }
   // 车站 s0..s1 出发的客流沿最短路树回溯到各区间。D 的第 0 行对应车站 dBase，路径表的第 0 行对应车站 r0。
   // 会原样复制到工作线程执行；每段各自累加，再按段的顺序合计（见 iterate），线程多少不影响结果
-  function metroLoadBlock(N, nn, eFrom, exits, D, dBase, pred, order, nOrd, r0, s0, s1, out) {
+  function metroLoadBlock(N, nn, net, cost, D, dBase, pred, order, nOrd, r0, s0, s1, out) {
     const load = out.load, accN = out.accN, stIn = out.stIn, stOut = out.stOut;
+    const { eFrom, exits, inStart, inEdge } = net;
+    const rank = new Int32Array(nn), dist = new Float64Array(nn);
     for (let s = s0; s < s1; s++) {
       const row = (s - dBase) * N;
       let any = false;
       for (let tt = 0; tt < N; tt++) { const v = D[row + tt]; if (v > 0) { accN[exits[tt]] += v; stIn[s] += v; stOut[tt] += v; any = true; } }
       if (!any) continue;
       const pb = (s - r0) * nn;
-      for (let q = nOrd[s - r0] - 1; q > 0; q--) {
+      rank.fill(-1);
+      rank[s] = 0; dist[s] = 0;
+      const count = nOrd[s - r0];
+      for (let q = 1; q < count; q++) {
+        const n = order[pb + q], e = pred[pb + n];
+        rank[n] = q;
+        dist[n] = dist[eFrom[e]] + cost[e];
+      }
+      for (let q = count - 1; q > 0; q--) {
         const n = order[pb + q], a = accN[n];
-        if (a > 0) { const e = pred[pb + n]; if (e >= 0) { load[e] += a; accN[eFrom[e]] += a; } accN[n] = 0; }
+        if (!(a > 0)) continue;
+        const first = inStart[n], last = inStart[n + 1];
+        let sum = 0;
+        for (let k = first; k < last; k++) {
+          const e = inEdge[k], u = eFrom[e], gap = dist[u] + cost[e] - dist[n];
+          if (rank[u] >= 0 && rank[u] < q && gap <= 12) sum += Math.exp(-0.3 * Math.max(0, gap));
+        }
+        if (sum > 0) for (let k = first; k < last; k++) {
+          const e = inEdge[k], u = eFrom[e], gap = dist[u] + cost[e] - dist[n];
+          if (rank[u] < 0 || rank[u] >= q || gap > 12) continue;
+          const flow = a * Math.exp(-0.3 * Math.max(0, gap)) / sum;
+          load[e] += flow; accN[u] += flow;
+        }
+        accN[n] = 0;
       }
       accN[s] = 0;
     }
@@ -1347,7 +1387,8 @@
     let nNodes = N;
     for (let r = 0; r < R; r++) { platBase[r] = nNodes; nNodes += C.routes[r].stIdx.length; }
     // 换乘站分开车站入口、出口和各交路的候车点，进出站不经过站内换乘通道。
-    const transfers = C.stationLines.map(function (lines) { return lines.size > 1 ? [] : null; });
+    const links = C.links || [], linked = new Set(links.flatMap(l => [l.a, l.b]));
+    const transfers = C.stationLines.map(function (lines, s) { return lines.size > 1 || linked.has(s) ? [] : null; });
     const exits = Int32Array.from(transfers, function (list, s) { return list ? nNodes++ : s; });
     const E = { from: [], to: [], type: [], route: [], leg: [], dir: [], st: [], km: [], t0: [], wm: [] };
     const push = function (f, t, ty, r, leg, dir, st, km, t0, wm) {
@@ -1373,7 +1414,7 @@
       const re = new Int32Array(nLegs * 2);
       for (let k = 0; k < nLegs; k++) {
         const a = platBase[r] + k, b = platBase[r] + ((k + 1) % n);
-        const t0 = rt.legSec[k] / 60 + mc.dwell / 60, km = rt.legLenM[k] / 1000;
+        const t0 = rt.legSec[k] / 60 + (rt.dwell ?? mc.dwell) / 60, km = rt.legLenM[k] / 1000;
         re[2 * k] = push(a, b, 2, r, k, 0, -1, km, t0, 0);
         re[2 * k + 1] = push(b, a, 2, r, k, 1, -1, km, t0, 0);
       }
@@ -1388,6 +1429,16 @@
         push(a.plat, b.queue, 4, b.route, -1, 0, s, 0, walk, 0);
       }
     });
+    const transferEdges = [];
+    for (const link of links) {
+      const edges = [];
+      for (const [a, b] of [[link.a, link.b], [link.b, link.a]]) {
+        for (const from of transfers[a]) for (const to of transfers[b]) if (from.line !== to.line) {
+          edges.push(push(from.plat, to.queue, 4, to.route, -1, 0, b, 0, link.time, link.metres));
+        }
+      }
+      transferEdges.push(edges);
+    }
     const walkEnds = new Set();
     for (const tr of acc.transfers) {
       const time = tr.m / CFG.walk.mPerMin;
@@ -1402,7 +1453,7 @@
       eFrom: Int32Array.from(E.from), eTo: Int32Array.from(E.to), eType: Uint8Array.from(E.type), eRoute: Int32Array.from(E.route),
       eLeg: Int32Array.from(E.leg), eDir: Uint8Array.from(E.dir), eSt: Int32Array.from(E.st), eKm: Float32Array.from(E.km), eT0: Float32Array.from(E.t0), eWm: Float32Array.from(E.wm),
       routeKey: C.routes.map(function (r) { return r.lineId + ':' + (r.svc || '') + ':' + r.stIds.join(','); }), isSvc: Uint8Array.from(C.routes, function (r) { return r.svc ? 1 : 0; }),
-      boardShare: null,
+      boardShare: null, transferEdges,
     };
     // 同一线路的交路在同一站有相同的前一站或后一站时，这一段上乘客先来先上：候车按合计频率（区间车在客流大的一段加密）
     if (C.routes.some(function (r) { return r.svc; })) {
@@ -1429,6 +1480,12 @@
     const oe = new Int32Array(nE), f = new Int32Array(nNodes);
     for (let e = 0; e < nE; e++) { const a = net.eFrom[e]; oe[os[a] + f[a]++] = e; }
     net.outStart = os; net.outEdge = oe;
+    deg.fill(0); f.fill(0);
+    for (const to of net.eTo) deg[to]++;
+    const ins = new Int32Array(nNodes + 1), ine = new Int32Array(nE);
+    for (let n = 0; n < nNodes; n++) ins[n + 1] = ins[n] + deg[n];
+    for (let e = 0; e < nE; e++) { const to = net.eTo[e]; ine[ins[to] + f[to]++] = e; }
+    net.inStart = ins; net.inEdge = ine;
     return net;
   };
 
@@ -1536,6 +1593,12 @@
     const xpen = prm.xpen ?? prm.tpen;
     const following = net.C.routes.map(rt => CM.Metro.following(net.C, rt, P.freq[rt.baseId] || 0));
     let same=store.valid&&store.skimKey===key&&store.transferPen===xpen;store.valid=false;
+    const linkDelay = new Map();
+    net.transferEdges?.forEach((edges, i) => {
+      const flow = edges.reduce((sum, e) => sum + P.load[e], 0);
+      const delay = U.clamp((flow / net.C.links[i].capacity - 0.8) * 10, 0, 12);
+      for (const e of edges) linkDelay.set(e, delay);
+    });
     for (let e = 0; e < nE; e++) {
       const before=cost[e],beforeT=tAct[e];cost[e]=0;tAct[e]=0;
       const ty = net.eType[e];
@@ -1557,7 +1620,8 @@
       } else if (ty === 3) {
         cost[e] = prm.walkW * net.eT0[e] + prm.opn + prm.tpen - xpen; tAct[e] = net.eT0[e];
       } else if (ty === 4) {
-        cost[e] = prm.walkW * net.eT0[e]; tAct[e] = net.eT0[e];
+        tAct[e] = net.eT0[e] + (linkDelay.get(e) || 0); cost[e] = prm.walkW * tAct[e];
+        if (linkDelay.has(e) && !(P.freq[net.eRoute[e]] > 0)) cost[e] = INF;
       }
       if(before!==cost[e]||beforeT!==tAct[e])same=false;
     }
@@ -1703,7 +1767,7 @@
     const blocks = this.zoneBlock;
     // The same directed OD can appear in several purpose flows. Cache only the winning
     // access-pair indices within this iteration, never rounded costs or stale results.
-    if (hasMetro && (!buf.choice || buf.choice.length !== NZ * NZ)) buf.choice = new Int8Array(NZ * NZ);
+    if (hasMetro && (!buf.choice || buf.choice.length !== NZ * NZ)) buf.choice = new Int16Array(NZ * NZ);
     const choices = hasMetro ? buf.choice : null;
     if (choices) choices.fill(-2);
     const t = od.t;
@@ -1763,7 +1827,7 @@
       let loaded = false;
       if (store.parts && !this.syncSolve && SkimPool.ready()) {
         const parts = store.parts; store.parts = null; store.valid = false;
-        const req = SkimPool.submitLoad(net, parts, store.D, N);
+        const req = SkimPool.submitLoad(net, parts, store.D, N, store.work.cost);
         while (!req.done && !req.failed) yield WAIT;
         if (!req.failed) {
           for (let b = 0; b < req.parts.length; b++) {
@@ -1783,7 +1847,7 @@
           for (let b = 0; b < k; b++) {
             const s0 = Math.floor(N * b / k), s1 = Math.floor(N * (b + 1) / k); if (s1 <= s0) continue;
             out.load.fill(0); out.stIn.fill(0); out.stOut.fill(0);
-            metroLoadBlock(N, nn, net.eFrom, net.exits, store.D, 0, store.pred, store.order, store.nOrd, 0, s0, s1, out);
+            metroLoadBlock(N, nn, net, store.work.cost, store.D, 0, store.pred, store.order, store.nOrd, 0, s0, s1, out);
             for (let e = 0; e < nE; e++) load[e] += out.load[e];
             for (let q = 0; q < N; q++) { stIn[q] += out.stIn[q]; stOut[q] += out.stOut[q]; }
             yield;

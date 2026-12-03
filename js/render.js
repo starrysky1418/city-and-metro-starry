@@ -2925,6 +2925,20 @@
       ctx.globalAlpha = 1;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const linkNet = g.draft?.net || g.net;
+    if (linkNet?.links) {
+      ctx.save();
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      for (const link of Object.values(linkNet.links)) {
+        const a = linkNet.stations[link.a], b = linkNet.stations[link.b];
+        if (!a || !b) continue;
+        const p = this.P(a.x, a.y, 0), q = this.P(b.x, b.y, 0);
+        ctx.strokeStyle = g.net?.links?.[link.id]?.width === link.width ? '#64748b' : '#147fa3';
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (this.developmentArea?.game === g) {
       const [x0, y0, x1, y1] = this.developmentArea.bounds;
       const outline = [this.P(x0, y0, 0), this.P(x1 + 1, y0, 0),

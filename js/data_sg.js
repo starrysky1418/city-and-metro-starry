@@ -107,6 +107,8 @@
     highlights:[[1987,'首段地铁开通'],[1996,'榜鹅 21 规划'],[2002,'樟宜机场地铁接驳'],[2011,'榜鹅水道开放']],
     geo,data,econ:{devOffset:16,money:0.45},cam:{cx:105,cy:65,zoom:13},
     cfg:{
+      systems: { list: ['metro', 'lrt'], def: 'metro', metro: { name: '地铁', short: '地铁', tip: '全立交、长编组的大运量地铁：造价高，运力大' },
+        lrt: { name: '轻轨', short: '轻轨', tip: '新镇里的高架全自动胶轮轻轨：只能建高架，轨道造价约为地铁高架的五成五、车站约四成，运营费低；列车最长 2 节、每节约 105 人，最高 60 km/h', from: 1995, types: ['elevated'], carsBySize: { S: 1, M: 2, L: 2, XL: 2 }, carCap: 105, vmaxK: 0.8, dwell: 20, maxKmh: 60, track: { elevated: 0.55 }, station: 0.4, stationOps: 0.4, minRK: 0.3 } },
       W:192,H:112,START:{y:1985,m:1,d:1,minute:360},econBase:1985,
       money:{code:'SGD',unit:'新元',wan:'万新元',yi:'亿新元',sym:'S$'},
       growth:Object.assign({},CM.CFG.growth,{histEnd:2020,popCurve:[[1985,2.7e6],[1995,3.5e6],[2005,4.3e6],[2020,5.7e6],[2050,6.6e6],[2300,7e6]],jobsRatio:[[1985,0.46],[2005,0.53],[2020,0.57]]}),

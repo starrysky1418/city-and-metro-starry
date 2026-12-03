@@ -440,7 +440,11 @@
     const ret = { title: s.name + ' 站', el: el, highlightLine: null, titleEdit: { value: s.name, max: 16,
       options: function () { return M.stationNameOptions(g.draft ? g.draft.net : g.net, id, g.city); },
       apply: function (v) { return self.setStationName(id, v); } } };
-    if (tab === 'build') { el.appendChild(this.stationBuild(id)); return ret; }
+    if (tab === 'build') {
+      el.appendChild(this.stationBuild(id));
+      el.appendChild(this.sec('st-link-build', '付费区换乘通道', '', () => this.transferLinkBlock(id, net), true));
+      return ret;
+    }
     if (tab === 'tod') { el.appendChild(this.todBody(id, function () { self.rerenderPage(); })); return ret; }
     const C = g.model.net ? g.model.net.C : null;
     const k = C && official ? C.sIndex.get(id) : undefined;
@@ -515,7 +519,7 @@
       el.appendChild(this.sec('st-ops', '运营与费用', '', function () {
         const oi = g.econ.opsIndex(g.clock.y);
         const pw = g.model.stDailyWk, pe = g.model.stDailyWe;
-        return self.kv([['车站容量', U.fmtInt(cap) + ' 人次/小时'], ['日运营费用', U.fmtMoney(CFG.ops.stationDaily[C.stations[k].size] * oi)], ['建成时间', official.built ? official.built[0] + '年' + official.built[1] + '月' : '—'], ['高峰小时客流', pw && pe ? '工作日 ' + U.fmtInt(pw.peak[k]) + ' · 周末 ' + U.fmtInt(pe.peak[k]) + ' 人次' : U.fmtInt(sd.peak[k]) + ' 人次']]);
+        return self.kv([['车站容量', U.fmtInt(cap) + ' 人次/小时'], ['日运营费用', U.fmtMoney(M.stationDaily(C, C.stations[k]) * oi)], ['建成时间', official.built ? official.built[0] + '年' + official.built[1] + '月' : '—'], ['高峰小时客流', pw && pe ? '工作日 ' + U.fmtInt(pw.peak[k]) + ' · 周末 ' + U.fmtInt(pe.peak[k]) + ' 人次' : U.fmtInt(sd.peak[k]) + ' 人次']]);
       }));
       el.appendChild(this.todBlock(id));
       el.appendChild(this.decorBlock(id));
@@ -527,9 +531,51 @@
     } else {
       el.appendChild(h('div', { class: 'callout info' }, '这是草案中的新车站，确认建设后立即投入运营并产生客流数据。'));
     }
+    el.appendChild(this.sec('st-link-build', '付费区换乘通道', '', () => this.transferLinkBlock(id, net), true));
     el.appendChild(h('div', { class: 'row', style: { marginTop: '8px' } }, h('button', { class: 'btn sm ghost', onclick: function () { self.flyTo(s.x, s.y, 30); } }, h('span', { html: ICON.loc.replace('<svg', '<svg width="14" height="14"') }), '定位')));
     return ret;
   };
+  UI.prototype.transferLinkBlock = function (id, net) {
+    const g = this.g(), self = this, box = h('div');
+    const links = M.transferLinks(net).filter(l => l.a === id || l.b === id);
+    const other = l => l.a === id ? l.b : l.a;
+    const apply = fn => {
+      const r = g.edit(fn);
+      if (r.error) self.toast(r.error, 'bad');
+      self.rerenderPage();
+    };
+    for (const link of links) {
+      const spec = M.transferSpec(net, link), station = net.stations[other(link)];
+      const compiled = g.model.net, i = compiled?.C.links?.findIndex(l => l.id === link.id) ?? -1;
+      const load = i >= 0 && g.model.trafficReady() ? compiled.transferEdges[i].reduce((sum, e) =>
+        sum + g.model.resultsFor('wd').per[0].load[e], 0) : null;
+      box.appendChild(h('div', { class: 'note' }, station.name + ' · ' + (link.width === 'wide' ? '加宽' : '标准') +
+        ' · 步行 ' + U.fmtNum(spec.time, 1) + ' 分钟 · ' + U.fmtInt(spec.capacity) + ' 人次/小时' +
+        (load == null ? '' : ' · 早高峰利用率 ' + U.fmtPct(load / spec.capacity))));
+      box.appendChild(h('div', { class: 'row' }, link.width === 'std' ? h('button', { class: 'btn sm', onclick: () =>
+        apply(n => { if (n.links?.[link.id]) n.links[link.id].width = 'wide'; }) }, '加宽') : null,
+        h('button', { class: 'btn sm ghost', onclick: () => apply(n => { if (n.links) delete n.links[link.id]; }) }, '拆除通道')));
+    }
+    const A = net.stations[id], taken = new Set(links.map(other));
+    const candidates = Object.values(net.stations).filter(b =>
+      !taken.has(b.id) && M.canTransferLink(g.city, net, id, b.id));
+    candidates.sort((a, b) => U.dist(A.x, A.y, a.x, a.y) - U.dist(A.x, A.y, b.x, b.y));
+    if (candidates.length) {
+      const select = h('select', { 'aria-label': '换乘目标站' }, ...candidates.map(b => h('option', { value: b.id }, b.name)));
+      box.appendChild(h('div', { class: 'row' }, select, h('button', { class: 'btn sm primary', onclick: () => {
+        const b = select.value;
+        apply(n => {
+          if (!M.canTransferLink(g.city, n, id, b)) return { error: '两站距离或地形不允许建设通道' };
+          if (M.transferLinks(n).some(l => l.a === id && l.b === b || l.b === id && l.a === b)) return { error: '两站之间已有通道' };
+          const links = n.links || (n.links = {}), key = 'k' + n.nextId++;
+          links[key] = { id: key, a: id, b, width: 'std' };
+        });
+      } }, '新建标准通道')));
+    }
+    box.appendChild(h('div', { class: 'note' }, '选择同岸 800 米内的车站。两站通车后可走付费区通道，原有站外步行换乘保留。'));
+    return box;
+  };
+
   // 车站「建设」分页（v2.1 第二轮）：规模、车站形式与各线路站台层、站台方向、从此绘线、移动与拆除，全部进入草案
   UI.prototype.stationBuild = function (id) {
     const g = this.g(), self = this, net = g.draft ? g.draft.net : g.net, s = net.stations[id], official = g.net.stations[id];
@@ -1881,7 +1927,8 @@
   const serviceOf = function (r) { return (r.interest || 0) + (r.principal || 0) + (r.penalty || 0); };
   UI.prototype.ledgerBlock = function () {
     const g = this.g(), E = g.econ, c = E.cur, free = E.isFree(), oi = E.opsIndex(g.clock.y), M = function (v) { return U.fmtMoney(v || 0); };
-    let st = 0; for (const s of g.compiled.stations) st += CFG.ops.stationDaily[s.size] * oi;
+    let st = 0; for (const s of g.compiled.stations) st += M.stationDaily(g.compiled, s) * oi;
+    for (const link of g.compiled.links || []) st += link.ops * oi;
     const box = h('div');
     const group = function (title, rows, cls) { box.appendChild(h('div', { class: 'fl-g ' + (cls || '') }, h('div', { class: 'fl-h' }, title), this.kv(rows))); }.bind(this);
     if (!free) box.appendChild(this.kv([['期初一般资金', M(c.start)], ['期初建设专项资金', M(c.capexStart)]]));

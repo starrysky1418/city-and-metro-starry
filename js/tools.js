@@ -10,7 +10,7 @@
     this.tool = 'select';
     this.buildType = 'underground'; this.stationSize = 'M';
     this.lineChoice = 'new';
-    this.newLineColor = null; this.newLineSpeed = null;
+    this.newLineColor = null; this.newLineSpeed = null; this.newLineSystem = 'metro';
     this.curveMode = CM.Settings.get('curveMode') === 'pass' ? 'pass' : 'smooth';   // 绘线线形（v2.1）
     this.chain = null; this.bends = []; this.transitionPoint = null; this.placingTransition = false;
     this.cursor = null; this.hover = null; this.hint = null; this.meas = { pts: [], done: false };
@@ -431,7 +431,7 @@
   // 当前绘制线路允许的最小转弯半径（米）：延长既有线路按该线的运行速度，新线路按选定的运行速度
   Tools.prototype.drawMinRadius = function () {
     const L = this.chain && this.net().lines[this.lineChoice];
-    return L ? M.minRadius(L) : M.minRadius({ speed: this.newLineSpeed });
+    return L ? M.minRadius(L) : M.minRadius({ speed: this.newLineSpeed, sys: this.newLineSystem });
   };
   // 放下车站前预览站名（v2.5 玩家反馈）：与放下时的取名规则相同（M.addStation、M.splitSegment）；按位置与线网版本缓存
   Tools.prototype.previewName = function (x, y) {
@@ -480,8 +480,8 @@
     const pv = this.previewGeom(end, !mod && st ? st : null);
     const geo = pv.geo;
     const parts = geo.parts || [{ g:geo, type:pv.type }];
-    let cost = pv.host ? 0 : parts.reduce((sum, p) => sum + M.trackCost(p.g, p.type, g.clock.y), 0);
-    if (newSt && !mod && !seg) cost += M.stationCost(this.buildType, this.stationSize, g.clock.y);
+    let cost = pv.host ? 0 : parts.reduce((sum, p) => sum + M.trackCost(p.g, p.type, g.clock.y, this.net().lines[this.lineChoice] || { sys: this.newLineSystem }), 0);
+    if (newSt && !mod && !seg) cost += M.stationCost(this.buildType, this.stationSize, g.clock.y, this.net().lines[this.lineChoice] || { sys: this.newLineSystem });
     // 风景区环境保护费（v2.2）：与施工方案同一算法计入预览造价，并单独列出
     const endC = g.city.cellAt(end[0], end[1]);
     const envT = pv.host ? 0 : parts.reduce((sum, p) => sum + M.envTrackFee(p.g, p.type, g.clock.y), 0);
@@ -734,7 +734,9 @@
     const r = g.edit(function (net) {
       let lid = self.lineChoice;
       const created = lid === 'new' || !net.lines[lid];
-      if (created) { lid = M.newLine(net); if (self.newLineColor) net.lines[lid].color = self.newLineColor; if (self.newLineSpeed && self.newLineSpeed !== 80) net.lines[lid].speed = self.newLineSpeed; }
+      if (created) { lid = M.newLine(net); if (self.newLineSystem !== 'metro' && M.systemOpen(self.newLineSystem, g.clock.y)) net.lines[lid].sys = self.newLineSystem; if (self.newLineColor) net.lines[lid].color = self.newLineColor; if (self.newLineSpeed && self.newLineSpeed !== 80) net.lines[lid].speed = self.newLineSpeed; }
+      const types = M.systemTypes(net.lines[lid]);
+      if (!types.includes(self.buildType) || point && !types.includes(point.from)) return { error: '该线路制式不支持此建设方式' };
       let to = st;
       if (!to && seg) { const sp = M.splitSegment(net, seg, w.x, w.y, opts, g.city); if (sp.error) return sp; to = sp.station; }
       if (!to) to = M.addStation(net, w.x, w.y, opts, g.city);
@@ -1124,7 +1126,7 @@
       const col = net.lines[lid] ? AX.line(net.lines[lid]) : this.nextLineColor();
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = R.lineWidthPx() + 3;
-      const hs = geo.transitionTo ? M.heightProfile(geo, pv0.type, pv0.type, this.buildType) : null;
+      const hs = geo.transitionTo ? M.heightProfile(geo, pv0.type, pv0.type, this.buildType, undefined, undefined, M.system(this.net().lines[this.lineChoice] || { sys: this.newLineSystem })?.maxGrade) : null;
       const under = R.trackH('underground') / M.typeH('underground');
       ctx.beginPath(); geo.pts.forEach(function (p, i) {
         const z = hs ? (hs[i] < 0 ? hs[i] * under : hs[i]) : hb, q = R.P(p[0], p[1], z);

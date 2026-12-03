@@ -210,6 +210,8 @@
     highlights: [[2005, '二号线开通'], [2011, '一号线与三号线'], [2014, '里程破 200 公里'], [2017, 'T3A 启用'], [2018, '环线东北半环']],
     geo, data, cam: { cx: 150, cy: 190, zoom: 14 },
     cfg: {
+      systems: { list: ['metro', 'mono'], def: 'metro', metro: { name: '地铁', short: '地铁', tip: '全立交、长编组的大运量地铁：过江、穿山多走地下，造价高、运力大' },
+        mono: { name: '跨座式单轨', short: '单轨', tip: '列车跨在混凝土轨道梁上、靠橡胶轮行驶的中运量单轨：只能建高架或地下，高架轨道造价约为地铁高架的六成、车站约五成五；坡度可到 6%、转弯半径约为地铁的一半，适合沿山崖和江岸爬坡转弯；列车最长 8 节、每节约 150 人，最高 75 km/h', from: 2000, types: ['elevated', 'underground'], carsBySize: { S: 4, M: 6, L: 8, XL: 8 }, carCap: 150, vmaxK: 0.85, dwell: 30, maxKmh: 80, track: { elevated: 0.6, underground: 0.9 }, station: { elevated: 0.55, underground: 0.9 }, stationOps: 0.7, minRK: 0.5, maxGrade: 0.06 } },
       W: geo.w, H: geo.h, START: { y: 2004, m: 1, d: 1, minute: 360 }, econBase: 2000,
       // 2004 年重庆轨道起步价 2 元，与社区城市一致，故沿用默认 fareDefault 作起步价。
       // v2.7 引擎新开局默认按里程计费，fareDefault 不再代表全程统一票价。

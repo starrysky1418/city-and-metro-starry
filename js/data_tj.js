@@ -273,6 +273,8 @@
     highlights: [[2004, '津滨轻轨通车'], [2006, '1 号线重开'], [2011, '高铁枢纽启用'], [2014, 'T2 航站楼'], [2017, '第十三届全运会']],
     geo, data, cam: { cx: 150, cy: 205, zoom: 13 },
     cfg: {
+      systems: { list: ['metro', 'rapid'], def: 'metro', metro: { name: '地铁', short: '地铁', tip: '全立交、长编组的大运量地铁：站距小，城区覆盖好' },
+        rapid: { name: '市域快轨', short: '快轨', tip: '连接中心城区与滨海新区的市域快线：站距大、最高 160 km/h，弯道要更缓；高架和地面段造价约为地铁的六到八成，车站约八成；列车最长 8 节、每节约 230 人', from: 2000, carsBySize: { S: 4, M: 6, L: 8, XL: 8 }, carCap: 230, vmaxK: 1, dwell: 40, maxKmh: 160, track: { underground: 1.05, surface: 0.6, elevated: 0.85 }, station: { underground: 1, surface: 0.7, elevated: 0.8 }, stationOps: 0.9 } },
       W: geo.w, H: geo.h, START: { y: 2004, m: 1, d: 1, minute: 360 }, econBase: 2000,
       // 2006 年 1 号线曾拟采用 3 元观光票价，实际开通后为分段计价；社区城市统一以 2 元作起步价。
       // v2.7 引擎新开局默认按里程计费（fareDefault 只决定起步价与加价基准），

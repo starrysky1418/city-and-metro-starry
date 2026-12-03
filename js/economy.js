@@ -107,7 +107,8 @@
     if (daily && compiled) {
       const oi = this.opsIndex(year);
       ops += (daily.carKmW != null ? daily.carKmW : daily.carKm) * CFG.ops.carKmCost * oi;   // v2.5：车厢公里按车型的运营成本系数加权
-      for (const s of compiled.stations) if (!s.rail || compiled.net.lines.l900000?.railOwned) ops += CFG.ops.stationDaily[s.size] * oi;
+      for (const s of compiled.stations) if (!s.rail || compiled.net.lines.l900000?.railOwned) ops += CM.Metro.stationDaily(compiled, s) * oi;
+      for (const link of compiled.links || []) ops += link.ops * oi;
     }
     return { fareWan, ops };
   };

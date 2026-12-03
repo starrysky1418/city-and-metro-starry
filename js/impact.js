@@ -11,7 +11,11 @@
   // 运营费用口径（与 Economy.day 相同）：开通前后全网车站的日运营费；列车车公里在对照结果中（carKm）
   Impact.opsInputs = function (g, beforeC, afterC) {
     const oi = g.econ.opsIndex(g.clock.y);
-    const sd = function (C) { let s = 0; if (C) for (const st of C.stations) s += CFG.ops.stationDaily[st.size] || 0; return s * oi; };
+    const sd = function (C) {
+      if (!C) return 0;
+      return oi * (C.stations.reduce((sum, st) => sum + (CM.Metro.stationDaily(C, st) || 0), 0) +
+        (C.links || []).reduce((sum, link) => sum + link.ops, 0));
+    };
     return { oi: oi, st0: sd(beforeC), st1: sd(afterC) };
   };
 

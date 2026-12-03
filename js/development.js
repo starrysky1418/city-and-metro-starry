@@ -53,6 +53,12 @@
       edge(a, b, m / 75);
       edge(b, a, m / 75);
     }
+    for (const [i, link] of (net.C.links || []).entries()) {
+      const flow = (net.transferEdges?.[i] || []).reduce((sum, e) => sum + peak.load[e], 0);
+      const load = flow / link.capacity;
+      edge(link.a, link.b, link.time, load);
+      edge(link.b, link.a, link.time, load);
+    }
     net.C.routes.forEach((route, r) => {
       const cap = model.capOf(r, net);
       const stops = route.stIdx;
@@ -70,7 +76,7 @@
         route.legSec.forEach((seconds, k) => {
           const a = start + k, b = start + ((k + 1) % stops.length);
           const load = (peak.load[net.rideEdge[r][2 * k + d]] || 0) / (freq * cap);
-          edge(d ? b : a, d ? a : b, seconds / 60 + 0.5, load, true);
+          edge(d ? b : a, d ? a : b, (seconds + (route.dwell ?? 30)) / 60, load, true);
         });
       }
     });

@@ -478,6 +478,8 @@
     highlights: [[1900, '世界博览会'], [1924, '巴黎奥运会'], [1960, '新法郎'], [1989, '卢浮宫金字塔与新凯旋门'], [2002, '欧元现钞流通']],
     geo: G, data: data,
     cfg: {
+      systems: { list: ['metro', 'tram'], def: 'metro', metro: { name: '地铁', short: '地铁', tip: '全立交、长编组的大运量地铁：造价高，运力大' },
+        tram: { name: '有轨电车', short: '电车', tip: '在街道上行驶的有轨电车：沿街铺设几乎不用拆迁，可以穿过历史城区的街道，车站最便宜、同制式路口平交；需要时也能建地下或高架段；列车最长 2 节、每节约 300 人，最高 60 km/h', from: 1990, carsBySize: { S: 1, M: 1, L: 2, XL: 2 }, carCap: 300, vmaxK: 0.55, dwell: 20, maxKmh: 60, track: { underground: 0.85, surface: 0.35, elevated: 0.7 }, station: { underground: 0.45, surface: 0.2, elevated: 0.4 }, stationOps: 0.3, street: 0.03, stopFoot: 0.1, level: true, minRK: 0.25 } },
       W: 228, H: 152, START: { y: 1900, m: 1, d: 1, minute: 360 },   // v2.2：向北 16 格、向南 20 格、向东 24 格扩大到戴高乐与奥利机场
       // 工作周：1919 年八小时工作制、1936 年每周 40 小时后周六逐渐休息（史实），周六上班的比例为估算；
       // 小学周六上午上课到 2008 年（史实），之后只有部分中学周六有课（估算）

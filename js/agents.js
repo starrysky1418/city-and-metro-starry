@@ -111,12 +111,12 @@
           return { k: k, rev: rev, d0: rev ? rt.stopDist[k + 1] : rt.stopDist[k], d1: rev ? rt.stopDist[k] : rt.stopDist[k + 1], T: T, Lm: Lm, v: legSpeed(Lm, T, a), dwell: dwell };
         };
         if (!rt.loop) {
-          for (let k = 0; k < n - 1; k++) legs.push(mk(k, false, k + 1 === n - 1 ? mc.turnaround : mc.dwell));
-          for (let k = n - 2; k >= 0; k--) legs.push(mk(k, true, k === 0 ? mc.turnaround : mc.dwell));
+          for (let k = 0; k < n - 1; k++) legs.push(mk(k, false, k + 1 === n - 1 ? mc.turnaround : (rt.dwell ?? mc.dwell)));
+          for (let k = n - 2; k >= 0; k--) legs.push(mk(k, true, k === 0 ? mc.turnaround : (rt.dwell ?? mc.dwell)));
         } else if (dir === 0) {
-          for (let k = 0; k < n; k++) legs.push(mk(k, false, mc.dwell));
+          for (let k = 0; k < n; k++) legs.push(mk(k, false, (rt.dwell ?? mc.dwell)));
         } else {
-          for (let k = n - 1; k >= 0; k--) legs.push(mk(k, true, mc.dwell));
+          for (let k = n - 1; k >= 0; k--) legs.push(mk(k, true, (rt.dwell ?? mc.dwell)));
         }
         let cycle = 0; for (const l of legs) cycle += l.T + l.dwell;
         const key = net.routeKey[r] + '#' + dir + '#' + legs.length;
