@@ -459,7 +459,7 @@
       el.appendChild(grid);
       const hourly = h('div', { class: 'small' });
       el.appendChild(hourly);
-      const cap = CFG.metro.stationCap[C.stations[k].size];
+      const cap = CM.Metro.stationCapacity(C.stations[k]);
       this.live.push(function () {
         const d2 = g.model.stDaily, dw = g.model.stDailyWk, de = g.model.stDailyWe;   // 每次读取最新统计（模型收敛过程中会不断替换）
         if (!d2 || !dw || !de || g.model.dailyStale || g.model.net.C !== C || k >= d2.inn.length) return;
@@ -583,7 +583,7 @@
     const lines = M.stationLines(net, id).map(function (l) { return net.lines[l]; }).filter(Boolean);
     const b = h('div');
     b.appendChild(h('div', { class: 'field' }, h('label', null, '车站规模'), self.sizeCards({
-      type: s.type, cur: s.size, base: official ? official.size : null, rebuild: !!official && official.type !== s.type,
+      pf:s.pf, type: s.type, cur: s.size, base: official ? official.size : null, rebuild: !!official && official.type !== s.type,
       onPick: function (sz) { const c = latest(); if (c && c.size !== sz) g.edit(function (n) { n.stations[id].size = sz; }); },
     })));
     for (const line of lines) {
@@ -696,7 +696,7 @@
   UI.prototype.crowdBlock = function (id, k) {
     const g = this.g(), self = this, model = g.model, mnet = model.net, C = mnet.C, sd = model.dailyStale ? null : (model.stDailyWk || model.stDaily), mc = CFG.metro;
     if (!sd || k >= sd.peak.length) return null;
-    const st = C.stations[k], cap = mc.stationCap[st.size], stR = sd.peak[k] / cap;
+    const st = C.stations[k], cap = CM.Metro.stationCapacity(st), stR = sd.peak[k] / cap;
     const ord = Object.keys(mc.sizeName), next = function (sz) { return ord[Math.min(ord.length - 1, ord.indexOf(sz) + 1)]; };
     const trains = [];
     for (const r of C.stationRoutes[k]) {

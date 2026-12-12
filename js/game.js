@@ -59,6 +59,7 @@
       const emptyStart = opts.mode === 'challenge' && opts.emptyStart && D.emptyStartFunds > 0;
       g.mapInit = emptyStart ? null : buildInitialNetwork(g);
       g.compiled = CM.RailConcessions.compile(g.net, g);
+      
       g.model.setNetwork(g.compiled);
       lp(0.3, '建立交通模型');
       g.econ = new CM.Economy(g.mode, g.clock.y, g.clock.m, emptyStart ? D.emptyStartFunds : undefined);
@@ -478,6 +479,9 @@
     this.tasks.monthly(this).forEach((o) => this.logTask(o));
     if(model.hasReviewWork()){yield* model.solveReviewsGen();this.tasks.monthly(this).forEach(o=>this.logTask(o));}
     CM.RailConcessions.monthly(this);
+    if(this.folks && CM.Folks){
+      try{CM.Folks.monthly(this);}catch(e){console.warn('市民故事更新失败',e);}
+    }
     if (CM.Corp) CM.Corp.monthly(this);   // 政府合同（v2.5）：评标、履约考核与付费、招标；履约信誉影响本月拨款
     if (CM.Fleet && this.fleet) CM.Fleet.monthly(this);   // 车队（v2.5）：高峰运力不足、列车超龄提示
     this.econ.payGrant(y, m);
@@ -1087,6 +1091,7 @@
     return {
       meta: { gameId: this.id, name: this.name, mode: this.mode, seed: this.seed, createdAt: this.createdAt, gameVersion: CFG.GAME_VERSION, map: this.mapId || 'gz', mapVersion: (CM.MAPS[this.mapId || 'gz'] || {}).mapVersion || 1, scenario: (CM.MAPS[this.mapId || 'gz'] || {}).scenario || '', mapFp: (CM.MAPS[this.mapId || 'gz'] || {}).fp || '' },
       clock: Object.assign({}, this.clock),
+      folks:this.folks?{...this.folks,netVersion:this.netVersion}:undefined,
       city: this.city.serialize(),
       net: this.net, railConcession: this.railConcession || undefined,
       econ: this.econ.serialize(),
@@ -1155,6 +1160,7 @@
       M.localizeStationNames(g.net, g.city);
       g.compiled = CM.RailConcessions.compile(g.net, g);
       g.model.setNetwork(g.compiled);
+      if(CM.Folks && s.folks) CM.Folks.restore(g,s.folks);
       g.econ = CM.Economy.restore(s.econ);
       g.model.fare = g.econ.fare;
       g.tasks = CM.Tasks.restore(s.tasks);

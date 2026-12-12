@@ -76,7 +76,7 @@
         route.legSec.forEach((seconds, k) => {
           const a = start + k, b = start + ((k + 1) % stops.length);
           const load = (peak.load[net.rideEdge[r][2 * k + d]] || 0) / (freq * cap);
-          edge(d ? b : a, d ? a : b, (seconds + (route.dwell ?? 30)) / 60, load, true);
+          edge(d ? b : a, d ? a : b, (seconds + (route.dw?.[d?k:(k+1)%stops.length]??route.dwell??30)) / 60, load, true);
         });
       }
     });

@@ -133,7 +133,10 @@
       if (!C.landmarkIds) C.landmarkIds = spec.oldLandmarkIds;
       // 坐标平移
       // 车站的上次付费选址（site）随坐标一起平移，否则迁移后的微调会被误算为搬迁
+      for(const area of [p.development,...(Array.isArray(p.propertyContracts)?p.propertyContracts:[])]) if(area?.bounds) area.bounds=area.bounds.map((v,i)=>v+(i%2?dy:dx));
+      for(const c of p.folks?.list||[]) for(const q of [c.home,c.dest]) if(q){q.x+=dx;q.y+=dy;}
       const sh = function (o) { if (o && typeof o.x === 'number') { o.x += dx; o.y += dy; } if (o && Array.isArray(o.site)) o.site = [o.site[0] + dx, o.site[1] + dy]; };
+      for(const contract of p.propertyContracts||[]) sh(contract);
       for (const id in p.net.stations) {
         const st = p.net.stations[id]; sh(st);
         if (spec.retirePortal && st.portal === spec.retirePortal) delete st.portal;

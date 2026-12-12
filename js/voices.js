@@ -97,9 +97,9 @@
     // 车站高峰拥挤
     if (sd) {
       const crowd = [];
-      C.stations.forEach(function (s, i) { const r = (sd.peak[i] || 0) / CFG.metro.stationCap[s.size]; if (r > 0.9) crowd.push([i, r]); });
+      C.stations.forEach(function (s, i) { const r = (sd.peak[i] || 0) / CM.Metro.stationCapacity(s); if (r > 0.9) crowd.push([i, r]); });
       crowd.sort(function (a, b) { return b[1] - a[1]; });
-      for (const c of crowd.slice(0, 2)) { const s = C.stations[c[0]]; post('bad', 'crowd', fill(say(SAY.crowd, hash(s.id) + ym), { s: s.name }), sd.inn[c[0]] + sd.out[c[0]], { station: s.id }, ['拥挤'], s.name, null, ['crowd', { s: s.name }], { s: s.name, peak: sd.peak[c[0]], cap: CFG.metro.stationCap[s.size], size: s.size }); }
+      for (const c of crowd.slice(0, 2)) { const s = C.stations[c[0]]; post('bad', 'crowd', fill(say(SAY.crowd, hash(s.id) + ym), { s: s.name }), sd.inn[c[0]] + sd.out[c[0]], { station: s.id }, ['拥挤'], s.name, null, ['crowd', { s: s.name }], { s: s.name, peak: sd.peak[c[0]], cap: CM.Metro.stationCapacity(s), size: s.size }); }
     }
     // 线路：最挤的区段与表现好的线路
     const lc = CM.Tasks ? CM.Tasks.crowdOf(g) : [], ls = CM.Tasks ? CM.Tasks.lineStats(g) : new Map();
@@ -281,6 +281,9 @@
     const rail = h('nav', { class: 'vx-rail' },
       h('div', { class: 'vx-logo' }, h('span', { class: 'vx-mark' }, ic('metro', 20)), h('b', null, '地铁圈')),
       navs.home, navs.fol, navs.sat,
+      nav('search','导航',()=>CM.tripPanel(g,'导航')),
+      nav('people','市民故事',()=>CM.tripPanel(g,'市民故事')),
+      nav('metro','铁路与轮渡',()=>CM.tripPanel(g,'铁路与轮渡')),
       // 窄窗口收起右栏时，「探索」切换显示搜索、满意度、热议话题与推荐关注
       h('button', { class: 'vx-nav vx-explore', 'aria-label': '探索', onclick: function () { app.classList.toggle('side-open'); } }, ic('search', 22), h('span', null, '探索')),
       h('span', { class: 'grow' }),

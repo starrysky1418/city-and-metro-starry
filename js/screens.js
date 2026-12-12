@@ -132,7 +132,7 @@
   // ======================== 选择地图 ========================
   UI.prototype.showMapSelect = function (selId, tr) {
     const self = this;
-    const variants = { ny: ['ny', 'ny1900'], sg: ['sg', 'sg1980'] };
+    const variants = { cd:['cd','cd2000'], ny: ['ny', 'ny1900'], sg: ['sg', 'sg1980'] };
     const cardOf = id => Object.keys(variants).find(key => variants[key].includes(id)) || id;
     const scenarios = id => (variants[id] || [id]).filter(key => CM.MAPS[key]);
     const all = CM.MAP_ORDER.filter(id => cardOf(id) === id);
@@ -277,7 +277,7 @@
         const chooser = h('div', { class: 'fchips map-scenarios', role: 'group', 'aria-label': '开局剧本' });
         for (const id of group) {
           const scenario = CM.MAPS[id];
-          const label = scenario.cfg.START.y + ' 年 · ' + (id === cardOf(id) ? '社区剧本' : '原作者剧本');
+          const label = scenario.cfg.START.y + ' 年 · ' + (id === cardOf(id) || id==='cd2000' ? '社区剧本' : '原作者剧本');
           chooser.appendChild(h('button', { class: 'fchip' + (id === sel ? ' on' : ''), 'aria-pressed': String(id === sel), onclick: function () { pick(id); stage.querySelector('[aria-pressed="true"]')?.focus(); } }, label));
         }
         acts.appendChild(chooser);

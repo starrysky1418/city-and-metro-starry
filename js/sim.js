@@ -1024,6 +1024,15 @@
       RN = regs.length; corr = new Float32Array(RN * RN).fill(1);
       for (const cr of ED.corr) { if (!at.has(cr.a) || !at.has(cr.b)) continue; const a = at.get(cr.a), b = at.get(cr.b); corr[a * RN + b] = cr.f; corr[b * RN + a] = cr.f; }
     }
+    if(CM.DATA.fsShares){
+      const regs=this.city.regions;
+      RN=regs.length;
+      if(!corr)corr=new Float32Array(RN*RN).fill(1);
+      const cross=U.interp([[1990,0.32],[2005,0.54],[2010,0.7],[2020,0.86],[2030,0.95]],y);
+      for(let i=0;i<RN;i++)for(let j=0;j<RN;j++){
+        if((regs[i].juris==='fs')!==(regs[j].juris==='fs'))corr[i*RN+j]*=cross;
+      }
+    }
     const Ls = [L1, L2 * T.decay.sc, L2 * T.decay.sh, L2 * T.decay.md, L2 * T.decay.lz];
     const kmPerCell = CFG.CELL_M / 1000 * 1.2;
     // 各目的的小区吸引（工作 = 岗位）；重要设施按参考比例取得吸引量，并从所在小区扣除（地标类设施的场地已在 buildZones 中排除）
@@ -1196,6 +1205,7 @@
   Model.prototype.computeAccess = function (C) { const it = this.computeAccessGen(C); let r = it.next(); while (!r.done) r = it.next(); return r.value; };
   Model.prototype.computeAccessGen = function* (C) {
     const city = this.city, walk = city.walk, VW = city.VW, N = C.stations.length;
+    const bgLinks=CM.BgNet?.links(this.year,C,city);
     const maxM = CFG.walk.maxAccessM, xferM = CFG.walk.transferMaxM, extra = CFG.walk.cellExtraM, mpm = CFG.walk.mPerMin;
     const nC = city.N, Z = this.Z, fn = this.fn, F = fn ? fn.F : 0, NZ = Z + F;
     const cellWalk = new Float32Array(nC).fill(Infinity), cellStation = new Int32Array(nC).fill(-1);
@@ -1325,7 +1335,7 @@
       const m = zMap.get(z);
       if (m && zCov[z] > 0) {
         const arr = [];
-        m.forEach(function (e, s) { arr.push({ s: s, w: e[1] / e[0] / mpm, share: e[0] / Math.max(1, tot) }); });
+        m.forEach(function (e, s) { arr.push({ s: s, w: Math.max(0.2,e[1]/e[0]/mpm-(bgLinks?.bonus[s]||0)), share: e[0] / Math.max(1, tot) }); });
         arr.sort(function (a, b) { return a.w - b.w; });
         zl[z] = arr.slice(0, 4);
       }
@@ -1338,7 +1348,7 @@
       const m = fMap.get(k);
       if (m && cov > 0) {
         const arr = [];
-        m.forEach(function (e, s) { arr.push({ s: s, w: e[1] / e[0] / mpm, share: e[0] / n }); });
+        m.forEach(function (e, s) { arr.push({ s: s, w: Math.max(0.2,e[1]/e[0]/mpm-(bgLinks?.bonus[s]||0)), share: e[0] / n }); });
         arr.sort(function (a, b) { return a.w - b.w; });
         zl[Z + k] = arr.slice(0, 4);
       }
@@ -1414,9 +1424,9 @@
       const re = new Int32Array(nLegs * 2);
       for (let k = 0; k < nLegs; k++) {
         const a = platBase[r] + k, b = platBase[r] + ((k + 1) % n);
-        const t0 = rt.legSec[k] / 60 + (rt.dwell ?? mc.dwell) / 60, km = rt.legLenM[k] / 1000;
-        re[2 * k] = push(a, b, 2, r, k, 0, -1, km, t0, 0);
-        re[2 * k + 1] = push(b, a, 2, r, k, 1, -1, km, t0, 0);
+        const t0 = rt.legSec[k] / 60, km = rt.legLenM[k] / 1000;
+        re[2 * k] = push(a, b, 2, r, k, 0, -1, km, t0+(rt.dw?.[(k+1)%n]??rt.dwell??mc.dwell)/60, 0);
+        re[2 * k + 1] = push(b, a, 2, r, k, 1, -1, km, t0+(rt.dw?.[k]??rt.dwell??mc.dwell)/60, 0);
       }
       rideEdge.push(re); boardEdge.push(be);
     }
@@ -1584,15 +1594,11 @@
   };
 
   // ---------------- 单时段迭代 ----------------
-  Model.prototype.metroSkim = function* (net, P, p, prm, store) {
-    const N = net.N, nn = net.nNodes, nE = net.nE;
-    let key=skimKeys.get(net);if(key===undefined){key=++skimSerial;skimKeys.set(net,key);}
-    let work = store.work;
-    if (!work || work.cost.length !== nE || work.dist.length !== nn) { store.valid=false; work = store.work = { cost: new Float32Array(nE), tAct: new Float32Array(nE), dist: new Float64Array(nn), dtm: new Float32Array(nn), dkm: new Float32Array(nn) }; }
-    const cost = work.cost, tAct = work.tAct;
+  Model.fillMetroCosts=function(net,P,prm,cost,tAct){
+    const nE=net.nE;
     const xpen = prm.xpen ?? prm.tpen;
     const following = net.C.routes.map(rt => CM.Metro.following(net.C, rt, P.freq[rt.baseId] || 0));
-    let same=store.valid&&store.skimKey===key&&store.transferPen===xpen;store.valid=false;
+    let same=true;
     const linkDelay = new Map();
     net.transferEdges?.forEach((edges, i) => {
       const flow = edges.reduce((sum, e) => sum + P.load[e], 0);
@@ -1625,6 +1631,18 @@
       }
       if(before!==cost[e]||beforeT!==tAct[e])same=false;
     }
+    return same;
+  };
+  Model.prototype.metroSkim = function* (net, P, p, prm, store) {
+    const N = net.N, nn = net.nNodes, nE = net.nE;
+    let key=skimKeys.get(net);if(key===undefined){key=++skimSerial;skimKeys.set(net,key);}
+    let work = store.work;
+    if (!work || work.cost.length !== nE || work.dist.length !== nn) { store.valid=false; work = store.work = { cost: new Float32Array(nE), tAct: new Float32Array(nE), dist: new Float64Array(nn), dtm: new Float32Array(nn), dkm: new Float32Array(nn) }; }
+    const cost = work.cost, tAct = work.tAct;
+    const xpen=prm.xpen??prm.tpen;
+    const prior=store.valid&&store.skimKey===key&&store.transferPen===xpen;
+    store.valid=false;
+    const same=Model.fillMetroCosts(net,P,prm,cost,tAct)&&prior;
     if(same){store.valid=true;return;}
     // 中途取消的生成器不能把只完成一部分的最短路当成有效缓存。
     store.valid=false;
@@ -1874,7 +1892,7 @@
         P.stOut[s] = (P.stOut[s] * (1 - lam) + stOut[s] * lam) * total;
         P.stBoard[s] = stBoard[s];
         P.stXfer[s] = Math.max(0, stBoard[s] - P.stIn[s] - walkIn[s]);
-        const cap = mc.stationCap[net.C.stations[s].size];
+        const cap = mc.stationCap[net.C.stations[s].size]*(net.C.stations[s].pf==='spanish'?1.5:1);
         const ratio = (P.stIn[s] + P.stOut[s] + P.stXfer[s]) / cap;
         const dl = U.clamp((ratio - 0.8) * 10, 0, 12);
         P.stDelay[s] = P.stDelay[s] * 0.5 + dl * 0.5;

@@ -1623,6 +1623,22 @@
         for (let c = 0; c < N; c++) arr[c] *= f;
       }
     };
+    // 以两市各自的居住和就业缺口分配增量，不移动既有居民，也不绕过可开发土地限制。
+    if(D.fsShares){
+      const fs=this.regions.map(r=>r.juris==='fs');
+      const balance=(arr,w,total,goal,delta)=>{
+        if(!(delta>0&&total>0))return;
+        let current=0,weight=0;
+        for(let i=0;i<N;i++)if(fs[this.region[i]]){current+=arr[i];weight+=w[i];}
+        if(weight<=0||weight>=total)return;
+        const share=U.clamp((goal-current)*0.08/delta,0.08,0.42);
+        const a=share*total/weight,b=(1-share)*total/(total-weight);
+        for(let i=0;i<N;i++)w[i]*=fs[this.region[i]]?a:b;
+      };
+      const homes=target*U.interp(D.fsShares,year);
+      balance(this.pop,wR,sR,homes,dP);
+      balance(this.jobs,wJ,sJ,homes*U.interp(D.fsJobsRatio,year),dJ);
+    }
     // Municipal investment redirects a share of existing growth to the parcel.
     const project = ctx.development;
     const reserve = (arr, cap, limit, budget, residential) => {

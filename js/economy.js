@@ -665,7 +665,7 @@
       if (i === undefined) return { ok: false, value: 0, text: '车站已拆除' };
       const sd = model.stDailyWk || model.stDaily;
       const peak = sd && !model.dailyStale ? sd.peak[i] || 0 : 0;
-      const cap = CFG.metro.stationCap[C.stations[i].size];
+      const cap = CM.Metro.stationCapacity(C.stations[i]);
       const v = peak / cap;
       return { ok: v <= t.target, value: U.clamp((t.start - v) / Math.max(0.01, t.start - t.target), 0, 1), text: '工作日高峰负荷 ' + U.fmtPct(v, 0) + ' / 目标 ≤ ' + U.fmtPct(t.target, 0) };
     }
@@ -1054,7 +1054,7 @@
   Tasks.prototype.reviewValue=function(t,g){
     if(t.type==='ridership'){const d=g.model.dailyFor(Tasks.basisOf(t));return d?d.metro:null;}
     if(t.type==='facShare'){const f=CM.Fac.byId(t.fac),r=f&&Tasks.facShareOf(g.model,f,t.basis);return r?r.share:null;}
-    if(t.type==='stationCrowd'){const i=g.compiled.sIndex.get(t.station),s=g.model.stDailyWk;return i===undefined||!s?null:(s.peak[i]||0)/CFG.metro.stationCap[g.compiled.stations[i].size];}
+    if(t.type==='stationCrowd'){const i=g.compiled.sIndex.get(t.station),s=g.model.stDailyWk;return i===undefined||!s?null:(s.peak[i]||0)/CM.Metro.stationCapacity(g.compiled.stations[i]);}
     if(t.type==='zoneCong'){
       if(t.metric!=='carShare')return g.zoneCong(t.zone,'wd');
       const a=(t.samples||[]).filter(x=>x.ym>=g.ym()-2&&x.ym<g.ym()).slice(-2);
@@ -1269,7 +1269,7 @@
       let bs = -1, br = 0;
       g.compiled.stations.forEach(function (s, i) {
         if (!free('st:' + s.id, 'stationCrowd')) return;
-        const r = sdw.peak[i] / CFG.metro.stationCap[s.size];
+        const r = sdw.peak[i] / CM.Metro.stationCapacity(s);
         if (r > br) { br = r; bs = i; }
       });
       if (bs >= 0 && br > 1.2) {

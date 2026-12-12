@@ -3038,6 +3038,7 @@
     this.drawScenicZones(ctx, under);
     this.drawMetro(ctx, ui);
     if (t > 0.05 && this.layer === "none") this.drawStationModels(ctx, g.draft && g.draft.compiled || g.compiled, under);
+    if (z > 48 && this.layer === 'none') this.drawPlatformForms(ctx, g.draft && g.draft.compiled || g.compiled, under);
     this.drawPortals(ctx, (1 - under) * (1 - this.layerFade));
     if (CM.BgTransit && this.game === CM.game) CM.BgTransit.draw2D(ctx, this, agentAlpha);
     if (agents) agents.drawTrains(ctx, this, ui);
@@ -4174,7 +4175,7 @@
     for (let i = 0; i < N; i++) {
       const a = sd.inn[i] || 0, b = sd.out[i] || 0, x = sd.xfer[i] || 0;
       val[i] = kind === 'in' ? a : (kind === 'out' ? b : (kind === 'xfer' ? x : a + b + x));
-      ratio[i] = (sd.peak[i] || 0) / CFG.metro.stationCap[C.stations[i].size];
+      ratio[i] = (sd.peak[i] || 0) / CM.Metro.stationCapacity(C.stations[i]);
     }
     const W = CFG.trips.weekWeights, dts = dt === 'avg' ? [['wd', W.wd], ['we', W.we]] : [[dt, 1]];
     const segLoad = new Map(), segLF = new Map();
@@ -4763,7 +4764,7 @@
   Renderer.platformsOf = function (net, s, lines) {
     const MT = CM.Metro, groups = [];
     for (const lid of lines.length ? lines : [null]) {
-      const t = lid ? MT.platType(s, lid) : s.type, a0 = lid ? MT.platformDir(net, s.id, lid) : null, a = a0 == null ? 0 : a0;
+      const t = lid ? MT.platType(s, lid) : s.type, a0 = lid ? MT.platformDir(net, s.id, lid) : null, a = a0 == null ? (s.ax ?? 0) : a0;
       let gr = groups.find(function (x) { return x.t === t && angGap(x.a, a) < 0.21; });
       if (!gr) groups.push(gr = { t: t, a: a, lines: [] });
       gr.lines.push(lid);
@@ -4776,6 +4777,42 @@
   const DECOR_LOOK = { heritage: { era: 'early', pal: 'early' }, modern: { era: 'current', pal: 'current' }, tech: { era: 'future', pal: 'future' }, garden: { era: 'classic', pal: 'garden' }, industrial: { era: 'classic', pal: 'industrial' } };
   // 站台层与方向（按编译后的线网缓存）；era 为站台外观年代（建成年份、「当前年份 − 40 年翻新」与玩家翻新年份中最晚者）
   // 一座车站的站台模型数据（站台方向、年代、装修）：用到时才算（v2.6：以前第一次放大到站台模型时一次算完全网，几千座车站要卡一秒多）
+  Renderer.prototype.drawPlatformForms = function (ctx, C, under) {
+    if (!C) return;
+    const M = CM.Metro;
+    ctx.save();
+    ctx.globalAlpha = U.clamp((this.z - 48) / 24, 0, 1);
+    M.withSegIndex([C.net], () => {
+      for (let i = 0; i < C.stations.length; i++) {
+        const s = C.stations[i], lines = Array.from(C.stationLines[i] || []);
+        if (!lines.length && s.ax == null) continue;
+        const q = this.P(s.x, s.y, 0);
+        if (q.x < -150 || q.x > this.w + 150 || q.y < -150 || q.y > this.h + 150) continue;
+        for (const p of Renderer.platformsOf(C.net, s, lines)) {
+          const line = C.net.lines[p.lid], length = M.platformHalf(s, M.system(line));
+          const form = M.platformForm(s, p.t), angle = p.a, ca = Math.cos(angle), sa = Math.sin(angle);
+          const rail = form === 'side' ? 2.4 : form === 'island' ? 6.6 : 5.6;
+          const platforms = form === 'island' ? [[0, 4.5]] : [[-rail - 5.1, 3], [rail + 5.1, 3]];
+          if (form === 'spanish') platforms.push([0, 3.5]);
+          const height = p.t === 'underground' && under < 0.5 ? 0 : this.trackH(p.t);
+          const rect = (half, offset, width, color) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            for (const [a, b] of [[-half, -width], [half, -width], [half, width], [-half, width]]) {
+              const side = (offset + b) / CFG.CELL_M + p.off;
+              const point = this.P(s.x + ca * a - sa * side, s.y + sa * a + ca * side, height);
+              ctx.lineTo(point.x, point.y);
+            }
+            ctx.closePath(); ctx.fill();
+          };
+          rect(length * 1.1, 0, rail + 9.5, '#e7edf4');
+          for (const track of [-rail, rail]) rect(length * 1.1, track, Math.max(1.2, 0.6 * CFG.CELL_M / this.z), '#3b4654');
+          for (const [offset, width] of platforms) rect(length, offset, width, line ? AX.line(line) : '#8393a6');
+        }
+      }
+    });
+    ctx.restore();
+  };
   Renderer.prototype.stationModelsOf = function (C, i, y) {
     const net = C.net, list = [], g = this.game, ds = g.draft ? g.draft.net.stations : null, s = C.stations[i];
     if (!C.serviced[i] && !(g.draft && !g.net.stations[s.id])) return list;
@@ -5045,7 +5082,7 @@
     }
     if (!sd || model.dailyStale) return;
     for (let i = 0; i < C.stations.length; i++) {
-      const ratio = (sd.peak[i] || 0) / CFG.metro.stationCap[C.stations[i].size]; if (ratio <= 1) continue;
+      const ratio = (sd.peak[i] || 0) / CM.Metro.stationCapacity(C.stations[i]); if (ratio <= 1) continue;
       const k = DC.sIndex.get(C.stations[i].id); if (k === undefined) continue;
       const sp = this.stPx[k]; if (!sp) continue;
       ctx.fillStyle = 'rgba(239,138,58,0.55)'; ctx.strokeStyle = 'rgba(190,90,20,0.95)'; ctx.lineWidth = 2;

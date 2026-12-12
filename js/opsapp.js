@@ -25,7 +25,7 @@
     const sd = m.stDailyWk || m.stDaily;
     if (sd && !m.dailyStale) C.stations.forEach(function (s, i) {
       if (!C.serviced[i] || i >= sd.peak.length) return;
-      const r = sd.peak[i] / CFG.metro.stationCap[s.size]; if (r < LIMIT.warn) return;
+      const r = sd.peak[i] / CM.Metro.stationCapacity(s); if (r < LIMIT.warn) return;
       out.push({ key: 's:' + s.id, kind: 'station', id: s.id, value: r, level: r >= LIMIT.bad ? 'bad' : 'warn', name: s.name, what: '高峰负荷 ' + U.fmtPct(r, 0), title: s.name + ' 站高峰负荷 ' + U.fmtPct(r, 0), sub: CFG.metro.sizeName[s.size] + '车站 · 约 ' + U.fmtInt(sd.peak[i]) + ' 人次/时' });
     });
     return out.sort(function (a, b) { return b.value - a.value; });
@@ -151,7 +151,7 @@
   // 车站当前指标：[日客流, 高峰负荷 %]
   const stationNow = function (g) {
     const out = {}, C = g.model.net ? g.model.net.C : g.compiled, sd = g.model.dailyStale ? null : g.model.stDailyWk || g.model.stDaily; if (!sd) return out;
-    for (const sid in g.net.stations) { const k = C.sIndex.get(sid); if (k !== undefined && k < sd.peak.length) out[sid] = [Math.round(sd.inn[k] + sd.out[k] + sd.xfer[k]), Math.round(sd.peak[k] / CFG.metro.stationCap[g.net.stations[sid].size] * 100)]; }
+    for (const sid in g.net.stations) { const k = C.sIndex.get(sid); if (k !== undefined && k < sd.peak.length) out[sid] = [Math.round(sd.inn[k] + sd.out[k] + sd.xfer[k]), Math.round(sd.peak[k] / CM.Metro.stationCapacity(g.net.stations[sid]) * 100)]; }
     return out;
   };
   // 每月一次（当月交通结果可用时）
@@ -457,7 +457,7 @@
       const C = g.model.net ? g.model.net.C : g.compiled, sd = g.model.dailyStale ? null : g.model.stDailyWk || g.model.stDaily;
       return M.sortIds(Object.keys(g.net.stations)).map(function (sid) {
         const s = g.net.stations[sid], k = C.sIndex.get(sid), ok = k !== undefined && sd && k < sd.peak.length;
-        return { sid: sid, s: s, lines: M.stationLines(g.net, sid), live: k !== undefined && !!C.serviced[k], flow: ok ? sd.inn[k] + sd.out[k] + sd.xfer[k] : 0, load: ok ? sd.peak[k] / CFG.metro.stationCap[s.size] : 0 };
+        return { sid: sid, s: s, lines: M.stationLines(g.net, sid), live: k !== undefined && !!C.serviced[k], flow: ok ? sd.inn[k] + sd.out[k] + sd.xfer[k] : 0, load: ok ? sd.peak[k] / CM.Metro.stationCapacity(s) : 0 };
       });
     };
     const ends = function (r, net) {
@@ -878,7 +878,7 @@
       setBar([rootCrumb, [s.name]]);
       const official = !!g.net.stations[sid], ls = M.stationLines(net, sid).map(function (l) { return net.lines[l]; }).filter(Boolean);
       const C = g.model.net ? g.model.net.C : null, k = C ? C.sIndex.get(sid) : undefined, sd = g.model.stDaily, sw = g.model.stDailyWk, serviced = k !== undefined && !!C.serviced[k], live = serviced && sd && !g.model.dailyStale && k < sd.inn.length;
-      const cap = CFG.metro.stationCap[s.size], peak = live && sw ? sw.peak[k] : 0, load = peak / cap, kind = s.lv ? M.levelsText(M.stationLevels(net, sid)) : CFG.metro.typeName[s.type], I = official ? self.todInfo(sid) : null;
+      const cap = CM.Metro.stationCapacity(s), peak = live && sw ? sw.peak[k] : 0, load = peak / cap, kind = s.lv ? M.levelsText(M.stationLevels(net, sid)) : CFG.metro.typeName[s.type], I = official ? self.todInfo(sid) : null;
       const headCard = h('section', { class: 'mc-card mc-dh' },
         h('span', { class: 'mc-swatch mc-st' }, ic('metro', 22)),
         h('div', { class: 'mc-dh-t' },

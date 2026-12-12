@@ -83,11 +83,13 @@
   M.segControl = function (net, seg) {
     const user = M.userControl(net, seg);
     let len = 0; for (let i = 0; i + 1 < user.length; i++) len += U.dist(user[i][0], user[i][1], user[i + 1][0], user[i + 1][1]);
-    const Lp = Math.min(CFG.metro.platformHalfM / CFG.CELL_M, len / 4);
-    if (Lp < 0.02) return user;
+    const system = M.system(net.lines[seg.line]);
+    const half = (sid) => Math.min(net.stations[sid].pl ? M.platformHalf(net.stations[sid], system) : CFG.metro.platformHalfM / CFG.CELL_M, len / 4);
+    const la = half(seg.a), lb = half(seg.b);
+    if (Math.min(la, lb) < 0.02) return user;
     const A = user[0], B = user[user.length - 1];
     const tA = M.stationTangent(net, seg, seg.a), tB = M.stationTangent(net, seg, seg.b);
-    const ctrl = [A, [A[0] + tA[0] * Lp, A[1] + tA[1] * Lp]].concat(seg.pts || [], [[B[0] + tB[0] * Lp, B[1] + tB[1] * Lp], B]);
+    const ctrl = [A, [A[0] + tA[0] * la, A[1] + tA[1] * la]].concat(seg.pts || [], [[B[0] + tB[0] * lb, B[1] + tB[1] * lb], B]);
     ctrl.plat = true;
     if (seg.curve === 'smooth') ctrl.smooth = true;
     else if (seg.curve === 'arc') ctrl.arc = true;
@@ -457,7 +459,8 @@
   };
   // 当前站台方向（弧度，0–π）：取本线在本站任一区段的站台切线
   M.platformDir = function (net, sid, lid) {
-    for (const id in net.segments) { const s = net.segments[id]; if (s.line === lid && (s.a === sid || s.b === sid)) { const t = M.stationTangent(net, s, sid); let a = Math.atan2(t[1], t[0]) % Math.PI; if (a < 0) a += Math.PI; return a; } }
+    const segments = M.segsAt(net, sid) || net.segments;
+    for (const id in segments) { const s = segments[id]; if (s.line === lid && (s.a === sid || s.b === sid)) { const t = M.stationTangent(net, s, sid); let a = Math.atan2(t[1], t[0]) % Math.PI; if (a < 0) a += Math.PI; return a; } }
     return null;
   };
   // 站台方向相对已建是否有实质变化（v2.6.1）：接新区段时自动锁定的方向等于原来的方向，不算改动，也不算既有区段改线
@@ -775,9 +778,22 @@
       if (!L.svcs.length) delete L.svcs;
     }
   };
+  M.platformSize = (s) => s.pl || s.size;
+  M.platformCars = (s, system) => (system?.carsBySize || CFG.metro.carsBySize)[M.platformSize(s)];
+  M.platformHalf = (s, system) => M.platformCars(s, system) * 10 / CFG.CELL_M;
+  M.stationCapacity = s=>CFG.metro.stationCap[s.size]*(s.pf==="spanish"?1.5:1);
+  const stationDwell=(net,ids,sec)=>ids.map(id=>net.stations[id].pf==='spanish'?sec*0.7:sec);
+  const dwellTotal=(dw,loop)=>loop?dw.reduce((a,b)=>a+b,0):dw.slice(1,-1).reduce((a,b)=>a+b,0);
+  M.formCost = s=>s.pf==='spanish'?1.3:s.type!=='underground'&&M.platformForm(s,s.type)==='side'?0.95:1;
+  M.platformForms = { island: '岛式', side: '侧式', spanish: '一岛两侧' };
+  M.platformForm = (s, type) => Object.hasOwn(M.platformForms, s.pf) ? s.pf : (type === 'underground' ? 'island' : 'side');
   M.addStation = function (net, x, y, opts, city) {
     const id = M.newId(net, 's');
     net.stations[id] = { id: id, name: M.suggestName(net, x, y, city), x: x, y: y, size: opts.size || 'M', type: opts.type || 'underground' };
+    const station = net.stations[id];
+    if (['S', 'M', 'L'].includes(opts.pl)) station.pl = opts.pl;
+    if (Object.hasOwn(M.platformForms, opts.pf)) station.pf = opts.pf;
+    if (Number.isFinite(opts.ax)) station.ax = opts.ax;
     // 地图外设施的接驳口车站（v2.1）：记下所接通的设施，站名取设施名
     if (opts.portal && CM.Fac) {
       const f = CM.Fac.byId(opts.portal);
@@ -803,6 +819,12 @@
     if (M.findSeg(net, lineId, a, b)) return { error: '该线路已连接这两座车站' };
     const id = M.newId(net, 'g');
     net.segments[id] = { id: id, line: lineId, a: a, b: b, pts: (bends || []).map(function (p) { return [p[0], p[1]]; }), type: type || 'underground', base: null };
+    for (const sid of [a, b]) {
+      const station = net.stations[sid];
+      if (!Number.isFinite(station.ax)) continue;
+      M.setPlatformDir(net, sid, lineId, station.ax);
+      delete station.ax;
+    }
     const line = net.lines[lineId];
     if (line && !line.root) line.root = a;
     return { id: id };
@@ -1130,12 +1152,13 @@
     }
     const pts = B.pts.slice(B.stopPt[i0], B.stopPt[i1] + 1), hs = B.hs.slice(B.stopPt[i0], B.stopPt[i1] + 1), cum = U.cumLen(pts);
     const stIds = stops.map(function (i) { return B.stIds[i]; }), stIdx = stops.map(function (i) { return B.stIdx[i]; });
-    let minCars = 8; for (const s of stIds) minCars = Math.min(minCars, (sys?.carsBySize || mc.carsBySize)[C.net.stations[s].size]);
+    const dw=stationDwell(C.net,stIds,dwell);
+    let minCars = 8; for (const s of stIds) minCars = Math.min(minCars, M.platformCars(C.net.stations[s], sys));
     let runSec = 0; for (const t of legSec) runSec += t;
     return {
       id: 0, lineId: B.lineId, line: line, color: line.color, label: M.svcLabel(line, sv), loop: loop, branch: false, main: false, svc: sv.id, railFreq: sv.railFreq, baseId: B.id, skipped: (loop ? B.stIds.length : plan.ib - plan.ia + 1) - n,
       baseStops: stops.slice(), lvPen: stops.map(function (i) { return B.lvPen[i]; }), stIds: stIds, stIdx: stIdx, segRefs: legSeg, legSegs: legSegs, pts: pts, hs: hs, cum: cum, stopDist: stopDist, stopPt: stopPt, legLenM: legLenM, legSec: legSec, legV: B.legV,
-      sys: M.systemId(line), dwell, cars: minCars, cap: minCars * (sys?.carCap ?? mc.carCap), runSec: runSec, cycleSec: loop ? runSec + dwell * n : 2 * runSec + 2 * dwell * Math.max(0, n - 2) + 2 * mc.turnaround, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh, opsK: opsLength / Math.max(1, totalLength),
+      sys: M.systemId(line), dwell, dw, cars: minCars, cap: minCars * (sys?.carCap ?? mc.carCap), runSec: runSec, cycleSec: loop ? runSec + dwellTotal(dw,true) : 2 * runSec + 2 * dwellTotal(dw,false) + 2 * mc.turnaround, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh, opsK: opsLength / Math.max(1, totalLength),
     };
   };
   // Estimate following time from the gap between local services and the running-time gain.
@@ -1153,7 +1176,7 @@
     for (let k = 0; k < result.length; k++) {
       const a = stops[k], b = stops[k + 1] ?? base.stIds.length;
       let elapsed = 0;
-      for (let i = a; i < b; i++) elapsed += base.legSec[i] + (i > a ? CFG.metro.dwell : 0);
+      for (let i = a; i < b; i++) elapsed += base.legSec[i] + (i > a ? (base.dw?.[i]??base.dwell??CFG.metro.dwell) : 0);
       const gain = Math.max(0, elapsed - route.legSec[k]);
       const passes = [];
       for (let i = a + 1; i < b; i++) {
@@ -1207,7 +1230,7 @@
       C.lines.push(line);
       if (tp.topo === 'invalid' || tp.topo === 'empty') continue;
       if (tp.routes.some(function (rt) { return rt.segs.some(function (ref) { return !C.segs.has(ref.id); }); })) continue;
-      const sys = M.system(line), dwell = sys?.dwell ?? mc.dwell;
+      const sys = M.system(line);
       const bases = [];
       tp.routes.forEach(function (rt, ri) {
         const pts = [], hs = [], stopDist = [0], stopPt = [0], legLenM = [], legSec = [], legSeg = [], legV = [];
@@ -1231,11 +1254,12 @@
           legLenM.push(Lm); legSec.push(legTime(Lm, vmax, mc.accel)); legSeg.push(ref); legV.push(vmax);
         }
         const stIdx = rt.st.map(function (s) { return C.sIndex.get(s); });
-        for (const s of rt.st) minCars = Math.min(minCars, (sys?.carsBySize || mc.carsBySize)[net.stations[s].size]);
+        for (const s of rt.st) minCars = Math.min(minCars, M.platformCars(net.stations[s], sys));
         const cum = U.cumLen(pts);
         const nStops = rt.st.length;
+        const dwell=sys?.dwell ?? mc.dwell, dw=stationDwell(net,rt.st,dwell);
         let runSec = 0; for (const t of legSec) runSec += t;
-        const cycleSec = rt.loop ? runSec + dwell * nStops : 2 * runSec + 2 * dwell * Math.max(0, nStops - 2) + 2 * mc.turnaround;
+        const cycleSec = rt.loop ? runSec + dwellTotal(dw,true) : 2 * runSec + 2 * dwellTotal(dw,false) + 2 * mc.turnaround;
         let label = line.name;
         if (tp.topo === 'phased') label += '（' + net.stations[rt.st[0]].name + '—' + net.stations[rt.st[rt.st.length - 1]].name + '）';
         if (tp.topo === 'branch') {
@@ -1248,7 +1272,7 @@
         const route = {
           id: C.routes.length, railFreq: line.railSplit ? line.railFreq / tp.routes.length : line.railFreq, lineId: lid, line: line, color: line.color, label: label, loop: rt.loop, branch: tp.topo === 'branch', main: tp.main != null && rt.st[rt.st.length - 1] === tp.main, lvPen: lvPen,
           stIds: rt.st, stIdx: stIdx, segRefs: legSeg, legSegs: legSeg.map(function (ref) { return [ref]; }), pts: pts, hs: hs, cum: cum, stopDist: stopDist, stopPt: stopPt, legLenM: legLenM, legSec: legSec, legV: legV,
-          sys: M.systemId(line), dwell, cars: minCars, cap: minCars * (sys?.carCap ?? mc.carCap), runSec: runSec, cycleSec: cycleSec, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh, opsK: opsLength / Math.max(1, legLenM.reduce((a, b) => a + b, 0)),
+          sys: M.systemId(line), dwell, dw, cars: minCars, cap: minCars * (sys?.carCap ?? mc.carCap), runSec: runSec, cycleSec: cycleSec, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh, opsK: opsLength / Math.max(1, legLenM.reduce((a, b) => a + b, 0)),
         };
         C.routes.push(route); bases.push(route);
       });
@@ -1417,7 +1441,7 @@
       const lvf = CFG.metro.levelFactor || 0.6, levelsTxt = dl.length > 1 ? '·' + M.levelsText(dl) + '（天地换乘）' : '·' + CFG.metro.typeName[s.type];
       if (!o) {
         res.changes.add.push('新建车站「' + s.name + '」（' + CFG.metro.sizeName[s.size] + levelsTxt + '）');
-        item('construction', '新建车站 ' + s.name, M.stationCost(s.type, s.size, year, M.stationSystem(draft, id, s.type)), id);
+        item('construction', '新建车站 ' + s.name, M.stationCost(s.type, s.size, year, M.stationSystem(draft, id, s.type)) * M.formCost(s), id);
         if (c >= 0 && city.regions[city.region[c]].scenic) item('construction', '风景区环境保护费 · 车站 ' + s.name, M.envStationFee(s.type, s.size, year), id);
         { const hf = M.heritageStationFee(city, s.x, s.y, s.type, s.size, year); if (hf > 0) item('construction', (city.heritage[c] === 2 ? '古建保护费 · 车站 ' : '历史城区保护费 · 车站 ') + s.name, hf, id); }
         newSite = true;
@@ -1435,7 +1459,7 @@
           res.changes.mod.push('车站「' + s.name + '」以原有' + CFG.metro.typeName[s.type] + '站台为主站台');
         } else if (s.type !== o.type) {
           res.changes.mod.push('车站「' + s.name + '」改建为' + CFG.metro.typeName[s.type]);
-          item('construction', '改建车站 ' + s.name + '（' + CFG.metro.typeName[s.type] + '）', M.stationCost(s.type, s.size, year, M.stationSystem(draft, id, s.type)), id);
+          item('construction', '改建车站 ' + s.name + '（' + CFG.metro.typeName[s.type] + '）', M.stationCost(s.type, s.size, year, M.stationSystem(draft, id, s.type)) * M.formCost(s), id);
           newSite = true;
         }
         if (!newSite && moved > 0.5) {

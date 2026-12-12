@@ -8,7 +8,7 @@
   function Tools(R, ui) {
     this.R = R; this.ui = ui;
     this.tool = 'select';
-    this.buildType = 'underground'; this.stationSize = 'M';
+    this.buildType = 'underground'; this.stationSize = 'M'; this.stationPlatformForm = '';
     this.lineChoice = 'new';
     this.newLineColor = null; this.newLineSpeed = null; this.newLineSystem = 'metro';
     this.curveMode = CM.Settings.get('curveMode') === 'pass' ? 'pass' : 'smooth';   // 绘线线形（v2.1）
@@ -38,8 +38,10 @@
   };
   // 中断未完成的拖动：恢复拖动前草案，不留下阻塞保存的 liveSnap。
   Tools.prototype.cancelDrag = function () {
-    const g = this.game(), active = !!this.drag || !!(g && g.draft && g.draft.liveSnap);
-    this.drag = null; this.ptr = null; this.boxSel = null;
+    const g = this.game(), active = !!this.drag || !!this.platformDrag || !!(g && g.draft && g.draft.liveSnap);
+    clearTimeout(this.ptr?.platformTimer);
+    if (this.platformDrag || this.ptr?.platform) this.ui.setTooltip(null);
+    this.drag = null; this.ptr = null; this.boxSel = null; this.platformDrag = null;
     if (g && g.draft && g.draft.liveSnap) g.endLive(false);
     return active;
   };
@@ -115,6 +117,18 @@
       const h = this.pickHandle(e.clientX, e.clientY);
       if (h && (this.tool === 'edit' || h.kind === 'bend' || h.kind === 'mid')) { this.drag = h; this.drag.changed = false; g.beginLive(); this.ptr.handle = true; }
     }
+    const p = this.ptr;
+    if (p.button === 0 && !g.jumping && !this.drag && !this.placingTransition &&
+        (this.tool === 'line' || (this.tool === 'station' && this.stationMode !== 'link')) &&
+        !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        !this.R.pickStation(p.sx, p.sy) && !this.R.pickSegment(p.sx, p.sy) && !this.portalPick(p.sx, p.sy)) {
+      p.platform = true;
+      p.platformTimer = setTimeout(() => {
+        if (this.ptr === p && p.platform && !p.moved && !this.ui.blocking()) {
+          this.ui.setTooltip({ title: '拖出站台', lines: ['沿站台方向拖动，松开建站'] }, p.sx, p.sy);
+        }
+      }, 220);
+    }
   };
   Tools.prototype.onMove = function (e) {
     const g = this.game(); if (!g) return;
@@ -123,6 +137,15 @@
     if (this.ptr) {
       const dx = e.clientX - this.ptr.x, dy = e.clientY - this.ptr.y;
       if (!this.ptr.moved && Math.hypot(e.clientX - this.ptr.sx, e.clientY - this.ptr.sy) > (e.pointerType === 'touch' ? 10 : 4)) this.ptr.moved = true;
+      if (this.ptr.platform && this.ptr.moved) {
+        clearTimeout(this.ptr.platformTimer);
+        this.ptr.platform = false;
+        if (performance.now() - this.ptr.t >= 220) {
+          const start = this.world(this.ptr.sx, this.ptr.sy, this.buildH());
+          this.platformDrag = { start: this.snapAt(start) || start };
+        }
+      }
+      if (this.platformDrag) { this.updatePlatformDrag(e.clientX, e.clientY); return; }
       if (this.drag) { this.dragTo(e.clientX, e.clientY, e.shiftKey); }
       else if (this.ptr.box) { if (this.ptr.moved) { this.boxSel = this.boxHits(this.ptr.sx, this.ptr.sy, e.clientX, e.clientY); this.hover = null; this.ui.setTooltip(null); this.ptr.x = e.clientX; this.ptr.y = e.clientY; return; } }
       else if (this.ptr.extend) { /* 拖动延长手柄：只更新绘线预览 */ }
@@ -136,6 +159,26 @@
   Tools.prototype.onUp = function (e) {
     const g = this.game(); const p = this.ptr; this.ptr = null;
     if (!g || !p) return;
+    clearTimeout(p.platformTimer);
+    if (p.platform) this.ui.setTooltip(null);
+    if (this.platformDrag) {
+      this.updatePlatformDrag(e.clientX, e.clientY);
+      const draft = this.platformDrag;
+      this.platformDrag = null;
+      this.ui.setTooltip(null);
+      if (!draft.site.ok) { this.ui.toast(draft.site.msg || '不能在此建站', 'bad'); return; }
+      this.platformOptions = { ax: draft.angle, pl: draft.length };
+      try {
+        if (this.tool === 'line') this.lineClick(draft.center, null, null, false, false);
+        else {
+          let id;
+          const result = g.edit(net => { id = M.addStation(net, draft.center.x, draft.center.y, this.stationOpts(draft.center), g.city); });
+          if (result.error) this.ui.toast(result.error, 'bad');
+          else { sfx('place'); this.ui.select({ kind: 'station', id }); }
+        }
+      } finally { this.platformOptions = null; }
+      return;
+    }
     if (this.drag) {
       const ch = this.drag.changed && p.moved; this.drag = null; this.snapPt = null; g.endLive(ch); if (ch) sfx('place');
       if (ch || this.tool !== 'line') return;   // 绘线工具里只是点了一下控制点（没拖动）：照常当作绘线点击
@@ -194,7 +237,23 @@
   };
   // 选址检查（接驳口不受限制）
   Tools.prototype.siteCheck = function (w) { return w.portal ? { ok: true } : M.checkSite(this.game().city, w.x, w.y, this.buildType); };
-  Tools.prototype.stationOpts = function (w) { const o = { size: this.stationSize, type: this.buildType }; if (w.portal) o.portal = w.portal; return o; };
+  Tools.prototype.stationOpts = function (w) {
+    return { size: this.stationSize, type: this.buildType, pf: this.stationPlatformForm, portal: w?.portal, ...this.platformOptions };
+  };
+  Tools.prototype.updatePlatformDrag = function (sx, sy) {
+    const d = this.platformDrag, end = this.world(sx, sy, this.buildH());
+    const dx = end.x - d.start.x, dy = end.y - d.start.y;
+    const system = this.tool === 'line' ? M.system(this.net().lines[this.lineChoice] || { sys: this.newLineSystem }) : null;
+    const lengths = ['S', 'M', 'L'];
+    const target = Math.hypot(dx, dy) * CFG.CELL_M / 20;
+    const length = lengths.reduce((best, next) => Math.abs(M.platformCars({ size: next }, system) - target) <
+      Math.abs(M.platformCars({ size: best }, system) - target) ? next : best);
+    const angle = Math.atan2(dy, dx), half = M.platformHalf({ size: length }, system);
+    const center = { x: d.start.x + half * Math.cos(angle), y: d.start.y + half * Math.sin(angle) };
+    const site = this.siteCheck(center);
+    Object.assign(d, { center, angle, half, length, site });
+    this.ui.setTooltip({ title: '新车站的站台', lines: [M.platformCars({ size: length }, system) + ' 节站台', site.ok ? '松开建站' : site.msg], bad: !site.ok }, sx, sy);
+  };
   Tools.prototype.updateHover = function (sx, sy, mod) {
     const g = this.game(), R = this.R;
     let w = this.world(sx, sy, this.buildH());
@@ -635,7 +694,7 @@
       case 'station': {
         if (st) { ui.select({ kind: 'station', id: st }); break; }
         if (seg) {
-          const r = g.edit((net) => M.splitSegment(net, seg, w.x, w.y, { size: this.stationSize, type: this.buildType }, g.city));
+          const r = g.edit((net) => M.splitSegment(net, seg, w.x, w.y, this.stationOpts(), g.city));
           if (r.station) ui.select({ kind: 'station', id: r.station });
           break;
         }
@@ -970,6 +1029,7 @@
     e.preventDefault();
   };
   Tools.prototype.escape = function () {
+    if (this.platformDrag || this.ptr?.platform) { this.cancelDrag(); return; }
     const ui = this.ui;
     // 快捷操作的气泡或右键菜单打开时，Esc 只关闭它们
     if (CM.Quick && CM.Quick.busy()) { CM.Quick.close(); return; }
@@ -1108,6 +1168,17 @@
     this.tagPrev = this.tagRect; this.tagRect = null;
     const g = this.game(); if (!g) return;
     const net = this.net();
+    if (this.platformDrag?.center) {
+      const d = this.platformDrag, height = this.buildH();
+      const a = R.P(d.start.x, d.start.y, height);
+      const b = R.P(2 * d.center.x - d.start.x, 2 * d.center.y - d.start.y, height);
+      ctx.save();
+      ctx.strokeStyle = d.site.ok ? '#1e88e5' : '#d63031';
+      ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.restore();
+      return;
+    }
     if (this.tool === 'measure') this.drawMeasure(ctx, R);
     const cur = this.cursor;
     this.drawLockHover(ctx, R, performance.now());
