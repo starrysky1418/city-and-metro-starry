@@ -107,7 +107,7 @@
     if (daily && compiled) {
       const oi = this.opsIndex(year);
       ops += (daily.carKmW != null ? daily.carKmW : daily.carKm) * CFG.ops.carKmCost * oi;   // v2.5：车厢公里按车型的运营成本系数加权
-      for (const s of compiled.stations) if (!s.rail || compiled.net.lines.l900000?.railOwned) ops += CM.Metro.stationDaily(compiled, s) * oi;
+      for (const s of compiled.stations) if (!s.rail || (s.rail==='suburban' ? [...compiled.stationLines[compiled.sIndex.get(s.id)]].some(id=>compiled.net.lines[id]?.railOwned) : compiled.net.lines.l900000?.railOwned)) ops += CM.Metro.stationDaily(compiled, s) * oi;
       for (const link of compiled.links || []) ops += link.ops * oi;
     }
     return { fareWan, ops };
@@ -152,6 +152,19 @@
     return list;
   };
   // 新月份：先开新账（期初 = 上月期末），任务奖励等记入新月；再发放本月拨款
+  // 剧本使用实际购买力记账；旧债只折算未到期本金。新月份唯一结算点。
+  Economy.prototype.berlinRevalue = function(y,m) {
+    if(this.isFree() || y<1919 || y>1923 || (y===1923 && m>=11) || this.cur.berlinRate) return;
+    const rate=this.cur.berlinRate=y===1923 ? .25 : y===1922 ? .05 : .01;
+    const loss=Math.max(0,this.funds)*rate;
+    this.spend('inflationLoss',loss);
+    if(loss) this.log('inflationLoss',-loss,'gen','现金购买力折算',{y,m,d:1});
+    this.cur.debtRelief=0;
+    for(const b of this.bonds) if(!b.done && b.issued?.[0]<1919) {
+      this.cur.debtRelief+=b.amount*rate;
+      b.amount*=1-rate;
+    }
+  };
   Economy.prototype.openMonth = function (y, m) { this.cur = blankMonth(y, m, this.funds, this.capex); };
   Economy.prototype.payGrant = function (y, m) {
     if (!this.isFree()) { const v = this.grantFor(y, m); this.income('grant', v); this.log('grant', v, 'gen', '政府拨款', { y: y, m: m, d: 1 }); }
@@ -632,7 +645,7 @@
       const comp = t.avoid ? componentsAvoiding(C, acc, t.avoid) : stationComponents(C, acc);
       const anchorSets = t.anchors.map(function (a) {
         const set = [];
-        C.stations.forEach(function (s, i) { if (C.serviced[i] && U.dist(s.x, s.y, a.x, a.y) <= a.r) set.push(i); });
+        C.stations.forEach(function (s, i) { if (C.serviced[i] && !(g.mapId==='be' && s.rail) && (!a.requiredStationType || s.type === a.requiredStationType) && U.dist(s.x, s.y, a.x, a.y) <= a.r) set.push(i); });
         return set;
       });
       const hits = anchorSets.map(function (s) { return s.length > 0; });

@@ -725,6 +725,14 @@
   M.systemId = line => line?.sys || 'metro';
   M.system = line => CFG.systems?.[M.systemId(line)] || null;
   M.systemOpen = (id, year) => id === 'metro' || !!(CFG.systems?.[id] && year >= CFG.systems[id].from);
+  M.reprofile = function (net, lid, year) {
+    const line=net.lines[lid];
+    if (!CFG.systems?.berlinProfiles || !line || M.systemId(line)!=='metro') return {error:'请选择柏林小断面线路'};
+    if (!M.systemOpen('be-large',year)) return {error:'大断面于 1923 年开放'};
+    if (M.lineSegs(net,lid).some(s=>M.coTrackSegs(net,s).length)) return {error:'请先将共线区间分开铺设，再改建断面'};
+    line.sys='be-large';
+    return {ok:true};
+  };
   M.systemTypes = line => M.system(line)?.types || ['underground', 'surface', 'elevated'];
   M.stationSystem = function (net, id, level) {
     const lines = M.stationLines(net, id).filter(l => !level || M.platType(net.stations[id], l) === level);
@@ -1201,8 +1209,8 @@
     if (enabled) station.passing[lineId] = true;
     else delete station.passing[lineId];
   };
-  M.compile = function (net, city) { return M.withSegIndex([net], function () { return compile(net, city); }); };
-  function compile(net, city) {
+  M.compile = function (net, city, blocked) { return M.withSegIndex([net], function () { return compile(net, city, blocked); }); };
+  function compile(net, city, blocked) {
     const C = { net: net, stations: [], sIndex: new Map(), segs: new Map(), lines: [], routes: [], topo: new Map() };
     const ids = M.sortIds(Object.keys(net.stations));
     ids.forEach(function (id, k) { C.sIndex.set(id, k); C.stations.push(net.stations[id]); });
@@ -1232,7 +1240,9 @@
       if (tp.routes.some(function (rt) { return rt.segs.some(function (ref) { return !C.segs.has(ref.id); }); })) continue;
       const sys = M.system(line);
       const bases = [];
-      tp.routes.forEach(function (rt, ri) {
+      const interrupted=blocked && tp.routes.some(rt=>rt.segs.some(ref=>blocked.has(ref.id)));
+      const service=interrupted?CM.BerlinWar.split(tp.routes,blocked):tp.routes;
+      service.forEach(function (rt, ri) {
         const pts = [], hs = [], stopDist = [0], stopPt = [0], legLenM = [], legSec = [], legSeg = [], legV = [];
         let minCars = 8, length = 0, kmh = 0, opsLength = 0;
         for (let k = 0; k < rt.segs.length; k++) {
@@ -1274,9 +1284,15 @@
           stIds: rt.st, stIdx: stIdx, segRefs: legSeg, legSegs: legSeg.map(function (ref) { return [ref]; }), pts: pts, hs: hs, cum: cum, stopDist: stopDist, stopPt: stopPt, legLenM: legLenM, legSec: legSec, legV: legV,
           sys: M.systemId(line), dwell, dw, cars: minCars, cap: minCars * (sys?.carCap ?? mc.carCap), runSec: runSec, cycleSec: cycleSec, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh, opsK: opsLength / Math.max(1, legLenM.reduce((a, b) => a + b, 0)),
         };
+        if(line.beSkip){
+          const stops=rt.st.map((id,i)=>line.beSkip.includes(id)?-1:i).filter(i=>i>=0);
+          const express=M.patternRoute(C,line,route,{name:'过境',skip:line.beSkip},{stops,ia:0,ib:rt.st.length-1});
+          Object.assign(route,express,{id:C.routes.length,svc:null,baseId:undefined,label});
+        }
         C.routes.push(route); bases.push(route);
       });
       // 玩家加开的交路（快慢车、区间车）：编译为独立的运营路线，排在全程路线之后，各自配车、发车与计客流
+      if(interrupted)continue;
       for (const sv of line.svcs || []) {
         const plan = M.svcStops(tp, sv);
         if (plan && bases[plan.ri]) { const r = M.patternRoute(C, line, bases[plan.ri], sv, plan); r.id = C.routes.length; C.routes.push(r); }
@@ -1408,6 +1424,27 @@
     const touched = new Set();      // 本次新建或改动的轨道
     const touchedSt = new Set();    // 本次新建或移动的车站
 
+    // 断面改建进入同一草案；原车保留，配车环节按新制式补齐兼容车辆。
+    if (CFG.systems?.berlinProfiles) for (const lid in draft.lines) {
+      const line=draft.lines[lid], old=off.lines[lid];
+      if (!old || M.systemId(old)===M.systemId(line)) continue;
+      const segs=M.lineSegs(draft,lid), st=new Set(segs.flatMap(s=>[s.a,s.b]));
+      const first=draft.stations[[...st][0]];
+      if (M.systemId(old)!=='metro' || M.systemId(line)!=='be-large' || !M.systemOpen('be-large',year)) {
+        conflict({type:'site',kind:'line',ref:lid,x:first?.x||0,y:first?.y||0,msg:'大断面改建于 1923 年开放，仅支持小断面改为大断面'});
+        continue;
+      }
+      res.affectedLines.add(lid);
+      res.changes.mod.push(line.name+' · 改建大断面');
+      for (const s of segs) if (off.segments[s.id]) {
+        item('upgrade','大断面轨道改建 '+line.name,M.trackCost(M.segGeom(draft,s,city),s.type,year,line)*.7,s.id);
+      }
+      for (const sid of st) if (off.stations[sid] && M.stationLines(off,sid).includes(lid)) {
+        const s=draft.stations[sid];
+        item('upgrade','大断面站台改建 '+s.name,M.stationCost(M.platType(s,lid),s.size,year,line)*M.formCost(s)*.7,sid);
+      }
+      res.notes.push(line.name+'：原小断面车辆保留，但不能在改建后的线路运行；报价包含最低服务所需的新车。');
+    }
     // 车站
     res.siteReset = [];   // 确认后需记录新“付费选址”的车站（新建、改建、搬迁）
     res.paidLen = {};     // 确认后各轨道的“已付费长度”（米）：免费的小幅调整按它累计，累计超出免费额度即按延长收费

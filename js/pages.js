@@ -768,6 +768,7 @@
     const segs = M.lineSegs(net, lid);
     let len = 0; for (const s of segs) len += M.segGeom(net, s, g.city).lenM;
     el.appendChild(h('div', { class: 'row', style: { marginBottom: '8px', flexWrap: 'wrap' } }, h('span', { class: 'swatch', style: { background: AX.line(line), width: '22px', height: '8px' } }), h('span', { class: 'tag' }, M.TOPO_NAME[tp.topo]), h('span', { class: 'tag', 'data-tip': '运行速度：最小转弯半径 ' + M.minRadius(line) + ' m' }, M.lineKmh(line) + ' km/h'), h('span', { class: 'tag' }, U.fmtKm(len)), h('span', { class: 'tag' }, tp.stations.length + ' 站'), !g.net.lines[lid] ? h('span', { class: 'tag info' }, '草案中') : null, h('span', { class: 'grow' }), this.favBtn('lines', lid)));
+    if (CFG.systems?.berlinProfiles) el.appendChild(h('span', {class:'tag'}, M.system(line).name));
     // 分页（v2.1 第二轮）：「概况」看客流、运营与车站，「编辑」集中颜色、贯通与拆开、区段与拆除；名称点标题修改，颜色也可点标题前的彩色徽标
     let tab = !g.net.lines[lid] ? 'build' : ((this._tab && this._tab.line) || 'info');
     if (tab === 'ops' && !(g.fleet && CM.Fleet)) tab = 'info';
@@ -866,6 +867,14 @@
       }, true));
     }
     if (tab === 'build') {
+      if (CFG.systems?.berlinProfiles && M.systemId(line)==='metro') {
+        el.appendChild(h('div', {class:'note'}, '小断面改建为大断面：按目标断面轨道与站台造价的 70% 计改建费，换车费用另计。原车保留，可调往其他小断面线。'));
+        el.appendChild(h('button', {class:'btn sm',disabled:g.clock.y<1923,onclick:function(){
+          const r=g.edit(n=>M.reprofile(n,lid,g.clock.y));
+          if(r.error) self.toast(r.error,'bad');
+          else {self.toast('已加入大断面改建草案，请查看报价并确认建设','info');self.renderPage(false);}
+        }},g.clock.y<1923?'1923 年开放大断面改建':'改建为大断面'));
+      }
       if (g.fleet && CM.Fleet) el.appendChild(this.lineSpeedBlock(lid));
       // 贯通运营、支线命名与支线转为独立线路（v2.1 玩家反馈）：只改变运营组织，不改动轨道、不另收建设费
       const others = Object.keys(net.lines).filter(function (o) { return o !== lid && M.sharedStations(net, lid, o).length; });
@@ -1497,7 +1506,7 @@
     const tl = h('div', { class: 'era-tl' });
     L.forEach(function (e, i) {
       const a = e.from, b = i + 1 < L.length ? L[i + 1].from : y1;
-      tl.appendChild(h('div', { class: 'era-seg' + (i === k ? ' cur' : '') + (i < k ? ' past' : ''), style: { flexGrow: String(Math.max(0.6, b - a)), '--sc': col(i) }, 'data-tip': e.name + ' · ' + a + (i + 1 < L.length ? '–' + b : ' 年起') },
+      tl.appendChild(h('div', { class: 'era-seg' + (i === k ? ' cur' : '') + (i < k ? ' past' : ''), style: { flexGrow: String(Math.max(0.6, b - a)), '--sc': col(i) }, 'data-tip': e.name + ' · ' + CM.Eras.range(a,L[i+1]?.from) },
         h('i'), h('span', null, e.name)));
     });
     const mk = h('div', { class: 'era-now', style: { left: (U.clamp((t - y0) / (y1 - y0), 0, 1) * 100) + '%' } });
@@ -1505,7 +1514,7 @@
     // 当前阶段：名称、年份、标签与阶段内进度；背景分「史实 / 估算 / 模拟 / 虚构」
     const e = v.era, to = v.to || e.from + 15, frac = U.clamp((t - e.from) / Math.max(0.5, to - e.from), 0, 1);
     const hero = h('div', { class: 'era-hero' },
-      h('div', { class: 'row between' }, h('div', null, h('div', { class: 'tiny', style: { opacity: 0.85 } }, '第 ' + (k + 1) + ' / ' + L.length + ' 阶段 · ' + e.from + (v.to ? '–' + v.to : ' 年起')), h('div', { class: 'era-name' }, e.name)), h('span', { class: 'era-tag' }, e.tag)),
+      h('div', { class: 'row between' }, h('div', null, h('div', { class: 'tiny', style: { opacity: 0.85 } }, '第 ' + (k + 1) + ' / ' + L.length + ' 阶段 · ' + CM.Eras.range(e.from,v.to)), h('div', { class: 'era-name' }, e.name)), h('span', { class: 'era-tag' }, e.tag)),
       h('div', { class: 'era-bar' }, h('i', { style: { width: Math.round(frac * 100) + '%' } })),
       v.trans ? h('div', { class: 'tiny', style: { opacity: 0.9, marginTop: '6px' } }, v.trans.next ? '正在逐步过渡到「' + v.trans.era.name + '」。' : '上一阶段「' + v.trans.era.name + '」的影响正在逐步减弱。') : null);
     el.appendChild(hero);
@@ -1680,6 +1689,7 @@
         free || !c.fleetSale ? null : row('train', '出售列车（残值）', '+' + U.fmtMoney(c.fleetSale), 'in'),
         row('train', '运营成本', '−' + U.fmtMoney(c.ops), 'out'),
         c.todCost > 0.05 ? row('bag', '车站商业成本', '−' + U.fmtMoney(c.todCost), 'out') : null,
+        !c.berlinRate ? null : row('wallet','购买力折算 '+Math.round(c.berlinRate*100)+'% · 旧债减少 '+U.fmtMoney(c.debtRelief),'−'+U.fmtMoney(c.inflationLoss||0),'out'),
         free || !c.pppOut ? null : row('briefcase', '合同支出（保证金、分成、违约）', '−' + U.fmtMoney(c.pppOut), 'out'),
         (function () { let b = 0; for (const k of CM.Economy.BUILD_KINDS) b += c[k] || 0; return b > 0.5 ? row('hammer', '建设支出', '−' + U.fmtMoney(b), 'out') : null; })(),
         free || !((c.interest || 0) + (c.principal || 0) + (c.penalty || 0)) ? null : row('wallet', '偿债', '−' + U.fmtMoney((c.interest || 0) + (c.principal || 0) + (c.penalty || 0)), 'debt'),
@@ -1937,6 +1947,7 @@
     if (!free) group('融资到账（不计入收入）', [['债券募集 → 建设专项资金', '+ ' + M(c.bond)]], 'fin');
     group('建设支出', [['建设与拆迁', '− ' + M(buildOf(c))], !free ? ['其中由专项资金支付', M(c.capexUse)] : null], 'out');
     group('运营成本', [['列车运行与车站', '− ' + M(c.ops)], c.todCost ? ['车站商业运营与维护', '− ' + M(c.todCost)] : null], 'out');
+    if(c.berlinRate) group('货币折算',[['现金购买力损失','− '+M(c.inflationLoss||0)],['旧债本金减少（非现金）',M(c.debtRelief)]],'out');
     if (!free && (c.pppOut || g.corp)) group('合同支出', [['保证金、地价、超额分成与违约金', '− ' + M(c.pppOut)]], 'out');
     if (!free) group('偿债', [['利息', '− ' + M(c.interest)], ['本金偿还', '− ' + M(c.principal)], ['逾期费用', '− ' + M(c.penalty)]], 'debt');
     box.appendChild(h('div', { class: 'note', style: { marginTop: '6px' } }, '每日运营成本约 ' + U.fmtMoney(((g.model.daily && g.model.daily.carKm) || 0) * CFG.ops.carKmCost * oi + st) + '（列车运行 + ' + g.compiled.stations.length + ' 座车站），票款与运营成本逐日结算；利息与本金在每月初拨款之后支付。'));
@@ -2299,7 +2310,7 @@
     const tabs = [['active', '进行中 ' + T.active.length, 'flag'], ['done', '已完成 ' + T.done.length, 'check'], ['failed', '未完成 ' + T.failed.length, 'error']];
     if (!g.tutorial) tabs.unshift(['todo', '待办', 'flag']);
     if (corp) tabs.push(['ppp', '合同' + (g.corp ? ' ' + (g.corp.tenders.length + g.corp.contracts.length) : ''), 'briefcase']);
-    if (railway) tabs.push(['rail', '铁路经营权', 'train']);
+    if (railway) tabs.push(['rail', CM.BerlinWar.active(g)?'战时抢修':'铁路经营权', 'train']);
     el.appendChild(this.pageTabs(tabs, tab, function (t) {
       self.taskTab = t; const top = self.stack[self.stack.length - 1]; if (top && top.kind === 'tasks') top.id = t; self.renderPage(false); self.rBody.scrollTop = 0;
     }));
@@ -2453,7 +2464,66 @@
     };
     if (tab === 'rail') {
       const R = CM.RailConcessions, q = R.terms(g, railway);
+      if(CM.BerlinWar.active(g)){
+        const jobs=g.beRepair?.jobs||[];
+        body.append(h('h3',null,CM.BerlinWar.closed(g.clock)?'全网停运 · 5 月 14 日局部复运':'战时抢修 · 两支队伍'),
+          h('p',null,'前两项每月自动推进，市政承担费用。调序保留进度，普通建设仍即时完成。受损时暂停车队自动调配。'),
+          h('p',null,'已修复 '+(g.beRepair?.fixed||0)+' 处 · '+(jobs.length?'待修 '+jobs.length+' 处':'暂无中断区间')));
+        jobs.forEach((j,i)=>body.append(h('div',{class:'row'},h('span',{class:'grow'},(i<2?'施工中':'排队中')+' · '+j.name+' · 剩 '+j.left+' 月'),
+          h('button',{class:'btn sm',onclick:()=>{if(g.pending||g.jumping||!jobs.includes(j))return;jobs.splice(jobs.indexOf(j),1);jobs.unshift(j);g.touch();self.markUnsaved();self.rerenderPage()}},i?'优先':'首位'))));
+      }
+      if(g.mapId==='be'){
+        const B=CM.Berlin,bal=B.balance(g),s=g.beState||{},C=g.compiled;
+        if(!g.econ.isFree()&&g.clock.y>=1908&&!R.available(g,railway)&&!s.partner)
+          body.appendChild(h('button',{class:'btn sm',onclick:()=>{
+            if(!B.partner(g)){self.toast('资金不足或当前无法签约','bad');return}
+            self.markUnsaved();self.rerenderPage();
+          }},'合资舍讷贝格线 · '+U.fmtMoney(90*M.costIndex(g.clock.y))+' · 开通即接管，月费减半'));
+        if(s.partner)body.appendChild(h('p',null,g.clock.y<1929?'舍讷贝格合资已签约，免首付、月费减半。':'舍讷贝格合资线已纳入市属企业。'));
+        if(s.rent)body.appendChild(h('p',null,'维尔默斯多夫住宅累计分成 '+U.fmtMoney(s.rent)));
+        body.append(h('h3',null,'柏林市郊铁路'),h('p',null,'环线、东西城市铁路及四条放射线参与客流分配。可在沿线设站换乘。站点、班次与分界按游戏尺度简化。'));
+        for(const l of Object.values(C.net.lines).filter(l=>l.rail==='suburban')){
+          const routes=C.routes.filter(r=>r.lineId===l.id);
+          body.appendChild(h('p',null,l.name+' · '+l.railFreq+' 班/小时 · '+(l.railOwned?'已接管':'独立运营'),h('br'),routes.map(r=>r.stIds.map(id=>C.net.stations[id].name).join('—')).join(' / ')||'停运'));
+        }
+        if(g.clock.y>=1984&&!s.takeover)body.appendChild(h('button',{class:'btn sm',onclick:()=>{
+          if(g.pending||g.jumping)return;
+          (g.beState ||= {}).takeover=true;g.refreshOperations();g.touch();self.markUnsaved();self.rerenderPage();
+        }},'接管西侧万湖线 · 每小时 8 班，承担运营费并收取票款'));
+        if(bal){
+          body.append(h('h3',null,g.clock.y*100+g.clock.m<194908?'东西分账':'东西两家公司'),h('p',null,'西 '+U.fmtMoney(bal.w)+' · 东 '+U.fmtMoney(bal.e)),
+            h('p',null,'站点按所在地、跨界区间各半扣费。票款按进站量分配，再按里程结算。全市公共收支西六东四。东侧上日补偿净额 '+U.fmtMoney(s.comp||0)));
+          if(B.operating(g)){
+            body.appendChild(h('p',null,'西侧按进站量获得商铺分成。两侧服务满意度按高峰未超载站比例（65%）和进站量相对需求（35%）计算。'));
+            const button=(op,label)=>h('button',{class:'btn sm'+((s.manage||'off')===op?' primary':''),onclick:()=>{
+              const err=B.action(g,op);
+              if(err){self.toast(err,'bad');return}
+              self.markUnsaved();self.rerenderPage();
+            }},label);
+            body.append(h('h3',null,'分营调度'),h('p',null,'代管侧每月给缺车最多的自动调度交路补一列车，支出不超过本侧余额的 15%。东侧优先使用年度配额。线路建设由你决定。'),
+              button('off','亲自管理两侧'),button('west','代管西侧'),button('east','代管东侧'),
+              h('p',null,'西侧商业融资 · 借入 6 个月基准拨款，36 个月等额偿还本息，总利息 6%。'),
+              s.loan?.left?h('p',null,'尚余 '+s.loan.left+' 期，每月 '+U.fmtMoney(s.loan.sum*1.06/36)):button('credit','借入 '+U.fmtMoney(Math.round(g.econ.grantFor(g.clock.y,g.clock.m)*6))),
+              h('p',null,'东侧车辆计划 · 每年一列半价车，配给缺车最多的自动调度交路。'),
+              s.delivered===g.clock.y?h('p',null,'本年已交车'):button('supply','申请半价配车'));
+          }
+          if(s.sides&&s.eastPlan&&s.westPlan&&g.clock.y*100+g.clock.m<199010)s.sides.forEach((o,i)=>{
+            const plan=i?s.eastPlan:s.westPlan;
+            body.appendChild(h('p',null,(i?'东侧五年计划':'西侧年度目标')+' · '+plan.until+' 年前在营站 '+o.count+' / '+plan.goal+' · 日进站 '+U.fmtInt(o.entries)+' · 高峰未超载站占比 '+o.sat+'%（目标 80%） · 出行需求 '+U.fmtInt(o.trips||0)+' · 服务满意度 '+(o.service??'—')+' / 100（目标 60）'));
+          });
+          if(g.draft){const q=B.quote(g,g.draft.net,g.draftEval());body.appendChild(h('p',null,'草案需一般资金 · 西 '+U.fmtMoney(q.west)+' · 东 '+U.fmtMoney(q.east)))}
+          if(!B.wall(g))for(const dir of [1,-1])body.appendChild(h('button',{class:'btn sm',onclick:()=>{
+            const b=B.balance(g);if(!b||g.jumping||g.pending||B.wall(g))return;
+            g.beState.e+=dir*Math.max(0,dir>0?b.w:b.e)*.1;g.touch();self.markUnsaved();self.rerenderPage();
+          }},dir>0?'西拨东 10%':'东拨西 10%'));
+        }
+        if(s.loan?.left&&!B.operating(g))body.appendChild(h('p',null,'原西侧融资尚余 '+s.loan.left+' 期，每期 '+U.fmtMoney(s.loan.sum*1.06/36)));
+        if(s.final)body.appendChild(h('p',null,s.final));
+        if(C.beChecks?.size)body.appendChild(h('p',null,'腓特烈大街过境停靠 · '+[...C.beChecks].map(id=>C.net.stations[id].name).join('、')+'。仅开放西侧换乘。'));
+        if(C.beBlocked)body.appendChild(h('p',null,'封墙期间暂停跨区调拨。中断 '+C.beBlocked.size+' 个区间。过境不停站 · '+([...C.beGhost].map(id=>C.net.stations[id].name).join('、')||'无')));
+      }
       body.appendChild(h('h3', null, railway.name));
+      if(railway.id==='schoen') body.appendChild(h('p',null,g.clock.y>=1929?'全市统筹，免首付和月费。':'市政府承担建设费，未签约时每小时每方向 5 班。1920 年 10 月起首付减半、月费降低 25%。'));
       if (!R.available(g, railway)) {
         body.appendChild(h('p', null, '客运服务及合同于 ' + railway.from + ' 年 ' + railway.month + ' 月开放。'));
         return { title: '任务', el };

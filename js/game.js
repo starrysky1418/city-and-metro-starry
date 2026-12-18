@@ -166,6 +166,7 @@
       // 每 5 年刷新一次道路网络与可达性（新区、道路与人口分布改变了出行条件）
       if (m === 1 && (y - y0) % 5 === 0) {
         city.buildGraphs(); const C = CM.RailConcessions.compile(this.net, this);
+        if(C.beBlocked)CM.Berlin.assignHomes(this,C);
         yield* model.refreshCityGen(C);
         this.compiled = C; if (sync) model.solveNow(1); else yield* model.solveGen(1);
       }
@@ -209,7 +210,7 @@
       this.logEvent({ tag: '阶段总结', title: '阶段总结：' + (pe ? pe.name : er.prev.id), desc: er.prev.text });
       if (CM.Milestones) CM.Milestones.onEra(this, pe, er.prev, 'end');
     }
-    this.logEvent({ tag: e.tag || '史实', title: '进入发展阶段：' + e.name + '（' + e.from + (to ? '–' + to : ' 年起') + '）', desc: e.summary || '' });
+    this.logEvent({ tag: e.tag || '史实', title: '进入发展阶段：' + e.name + '（' + Math.floor(e.from) + (to ? '–' + Math.floor(to) : ' 年起') + '）', desc: e.summary || '' });
     if (CM.Milestones) CM.Milestones.onEra(this, e, null, 'start');
     if (toast) this.emit('era', er);   // 阶段横幅（界面显示；跳月期间待结束后显示）
   };
@@ -302,10 +303,21 @@
         tod: CM.TOD && CM.TOD.daily(this, dt) };
       jumpQuotes.set(dt, quote);
     }
-    this.econ.day(daily, this.compiled, this.clock.y, dt, quote && quote.day);
+    const berlin=this.mapId==='be' && this.clock.y===1945;
+    const closed=berlin && (CM.BerlinWar.closed(this.clock) || this.clock.m===4 && this.clock.d===25);
+    const lastDay=berlin && this.clock.m===4 && this.clock.d===25;
+    const stopQuote=closed?{fareWan:0,ops:this.econ.dayQuote({carKm:0},this.compiled,1945).ops}:null;
+    if(CM.Berlin.dual(this))CM.Berlin.settle(this,quote?.day||this.econ.dayQuote(daily,this.compiled,this.clock.y));
+    this.econ.day(closed?null:daily,this.compiled,this.clock.y,dt,stopQuote || (quote && quote.day));
     // 车站商业开发（TOD，v2.3）：广告与商铺租金，按当天客流逐日计入非票务收入；v2.5 起逐日扣除开发后的运营与维护成本
     if (CM.TOD) { const v = quote ? quote.tod : CM.TOD.daily(this, dt); if (v.rev > 0) this.econ.income('commerce', v.rev); if (v.cost > 0) this.econ.spend('todCost', v.cost); }
     this.clock.d++;
+    if(berlin&&this.clock.m===5&&this.clock.d===8){
+      const ev={y:1945,m:5,tag:'史实',art:true,title:'德国无条件投降',desc:'凯特尔等人在柏林签署德国无条件投降书。此时，地铁已停运近两周。隧道里的积水仍在抽排，直到 5 月 14 日，才有两段短线重新载客。'};
+      this.logEvent({...ev});this.emit('histEvent',ev);
+    }
+    if(lastDay&&!CM.BerlinWar.closed(this.clock))CM.BerlinWar.transition(this,true);
+    if(berlin&&this.clock.m===5&&this.clock.d===14)CM.BerlinWar.transition(this,false);
     this.rev++;
     if (this.clock.d > U.daysInMonth(this.clock.y, this.clock.m)) {
       this.clock.d = 1;
@@ -322,7 +334,7 @@
     return false;
   };
   // 交通模型升级过渡期（旧存档升级当月，至该月月末结算）：满意度不因统计口径变化而下降，任务不判失败、连续进度不清零
-  Game.prototype.inTransition = function (ym) { const t = this.traffic; return !!(t && t.until != null && ym <= t.until); };
+  Game.prototype.inTransition = function (ym) { if(this.mapId==='be' && this.clock.y>=1939 && this.clock.y<=1945)return true; const t = this.traffic; return !!(t && t.until != null && ym <= t.until); };
   Game.prototype.onFailure = function (f) {
     this.setSpeed(0);
     this.logEvent({ tag: '经营', title: '经营挑战失败', desc: f.reasons.join('；') });
@@ -446,7 +458,9 @@
     // 交通刷新节奏（v2.6）：见 trafficDue。不刷新的月份沿用上次的出行结果（模型年份也不变，结果仍算有效），城市发展与经营照常按月结算
     this._graphsDirty = this._graphsDirty || gr.streetsChanged;
     const railway = CM.RailConcessions.definition(this);
-    const railChanged = railway && ((y === railway.from && m === (railway.month || 1)) || (m === 1 && CM.RailConcessions.phaseDates[railway.id].includes(y)));
+    if(railway?.id==='schoen' && (y>=1929||this.beState?.partner&&CM.RailConcessions.available(this,railway)) && !this.railConcession) this.railConcession={local:railway.start,express:0};
+    const railChanged = CM.Berlin.month(this) || CM.BerlinWar.month(this) || railway && ((y === railway.from && m === (railway.month || 1)) || (m === 1 && CM.RailConcessions.phaseDates[railway.id].includes(y)));
+    if(railChanged) this._compKey=null;
     if (railChanged && this.draft) this.draft.compVer = -1;
     const bigChange = railChanged || roadsChanged || regionOpened || gr.newUrban >= Math.max(32, Math.ceil(city.N * .005));
     if (this.trafficDue(yr, bigChange)) {
@@ -457,6 +471,7 @@
       const compKey = this.netVersion + ':' + (railway && CM.RailConcessions.available(this,railway) ? y : 0) + ':' + city.geoVer + ':' + city.terrainVer;
       const C = this._compKey === compKey && this.compiled ? this.compiled : CM.RailConcessions.compile(this.net, this);
       this._compKey = compKey;
+      if(C.beBlocked)CM.Berlin.assignHomes(this,C);
       yield;
       yield* model.refreshCityGen(C);
       this.compiled = C;
@@ -474,6 +489,7 @@
     // 满意度按周平均日（5 个工作日 + 2 个周末日）计算，通勤时间按工作日；升级过渡期内不因统计口径变化而下降
     this.econ.updateSatisfaction(model.daily, model, y, m, { protect: this.inTransition(this.ym()) });
     this.econ.openMonth(y, m);
+    if (this.mapId === 'be') {this.econ.berlinRevalue(y,m);CM.Berlin.targets(this)}
     CM.Development.settleProperty(this);
     if (model.trafficReady()) this.tasks.rebaseCongestion(this);
     this.tasks.monthly(this).forEach((o) => this.logTask(o));
@@ -485,6 +501,7 @@
     if (CM.Corp) CM.Corp.monthly(this);   // 政府合同（v2.5）：评标、履约考核与付费、招标；履约信誉影响本月拨款
     if (CM.Fleet && this.fleet) CM.Fleet.monthly(this);   // 车队（v2.5）：高峰运力不足、列车超龄提示
     this.econ.payGrant(y, m);
+    CM.Berlin.manage(this);
     this.econ.serviceDebt(y, m);   // 债券：到期利息与本金、逾期处理（每月一次，不会重复结算）
     this.recordHistory();
     // 拥堵变化的年度基准：每年 1 月记一次（保留上一年的一份）；还没有时先记下当前月份
@@ -545,7 +562,9 @@
     const quotes = new Map();
     const tgt = U.ymIndex(ty, tm) * 32 + td;
     while (U.ymIndex(this.clock.y, this.clock.m) * 32 + this.clock.d < tgt && !this.econ.failed) {
+      const previous=this.compiled;
       const crossed = this.endDay(quotes);
+      if(!crossed && previous!==this.compiled){quotes.clear();yield* this.model.solveGen(2);}
       n++;
       this.jumping.progress = Math.min(0.98, n / total);
       if (crossed) {
@@ -829,6 +848,10 @@
       }
     }
     if (ev.conflicts.length) return { ok: false, reason: '存在 ' + ev.conflicts.length + ' 处冲突，需先解决' };
+    if(CM.Berlin.dual(this)){
+      const q=CM.Berlin.quote(this,(phase||this.draft).net,ev);
+      if(q?.reason)return {ok:false,reason:q.reason+' · 东 '+U.fmtMoney(q.east)+' / 西 '+U.fmtMoney(q.west)};
+    }
     if (!this.econ.canAffordBuild(ev.total)) return { ok: false, reason: '资金不足：需要 ' + U.fmtMoney(ev.total) + '，当前一般资金 ' + U.fmtMoney(this.econ.funds) + (this.econ.capex > 0.5 ? ' + 建设专项资金 ' + U.fmtMoney(this.econ.capex) : '') };
     if (this.jumping || this.pending) return { ok: false, reason: '正在结算，请稍候' };
     return { ok: true };
@@ -844,7 +867,9 @@
     const phaseIds = phase ? (this.draft.phaseIds || []).filter(id => !phase.selected.has(id)) : [];
     // 扣费（按类别记入当月收支）
     // 建设费用先从建设专项资金（债券募集）支付，不足部分用一般资金
+    const beQuote=CM.Berlin.quote(this,d.net,ev);
     this.econ.spendBuild(ev.byKind, '地铁建设（' + ev.changes.add.length + ' 项新建、' + ev.changes.mod.length + ' 项修改）', { y: this.clock.y, m: this.clock.m, d: this.clock.d });
+    if(beQuote){this.beState.e-=beQuote.east;this.beState.last=this.econ.funds}
     for (const dm of ev.demolitions) this.city.demolish(dm.c, dm.frac);
     for (const id in d.net.stations) if (!this.net.stations[id]) d.net.stations[id].built = [this.clock.y, this.clock.m];
     // 新建、改建与搬迁后的位置成为新的“付费选址”，之后的免费微调以此为基准
@@ -1093,7 +1118,7 @@
       clock: Object.assign({}, this.clock),
       folks:this.folks?{...this.folks,netVersion:this.netVersion}:undefined,
       city: this.city.serialize(),
-      net: this.net, railConcession: this.railConcession || undefined,
+      net: this.net, beState:this.beState, beRepair:this.beRepair, railConcession: this.railConcession || undefined,
       econ: this.econ.serialize(),
       tasks: this.tasks.serialize(),
       development: this.development || undefined,
@@ -1156,7 +1181,9 @@
       g.model.setDayType(CM.Model.dayType(g.clock.y, g.clock.m, g.clock.d));
       g.model.buildZones(); g.model.buildDemand();
       g.net = s.net;
-      g.railConcession = s.railConcession || null;
+      if(g.mapId==="be" && s.beState)g.beState=s.beState;
+      if(g.mapId==="be" && s.beRepair) g.beRepair=s.beRepair;
+      g.railConcession = s.railConcession || (g.mapId==='be' && g.clock.y>=1929 ? {local:5,express:0} : null);
       M.localizeStationNames(g.net, g.city);
       g.compiled = CM.RailConcessions.compile(g.net, g);
       g.model.setNetwork(g.compiled);
@@ -1304,10 +1331,13 @@
       if (!(rate > 0)) return;
       let edge = m < 360 ? 360 : 1440;
       for (const p of CFG.time.peaks) { if (m < p[0] && p[0] < edge) edge = p[0]; else if (m >= p[0] && m < p[1] && p[1] < edge) edge = p[1]; }
+      const halt=this.mapId==='be'&&this.clock.y===1945&&this.clock.m===4&&this.clock.d===25&&m<1080;
+      if(halt)edge=Math.min(edge,1080);
       const perSec = rate / CFG.time.secPerHour * 60, need = (edge - m) / perSec;
       if (left < need) { this.clock.minute = m + left * perSec; return; }
       left -= need;
       this.clock.minute = edge;
+      if(halt&&edge===1080){CM.BerlinWar.transition(this,true);this.pending=this.model.solveGen(2);return;}
       if (edge >= 1440) {
         this.clock.minute = 0;
         if (this.endDay()) { this.pending = this.monthGen(); return; }

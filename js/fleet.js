@@ -98,6 +98,11 @@
     M({ id: 'tp-c301', maps: ['tp'], name: '台北捷运 C301 型（川崎重工）', short: 'C301', from: 1994, to: 2004, cap: 290, price: 560, ops: 0.98, max: 6, look: 'steel', lookX: { band: '#1a5aa6' }, desc: '高运量系统首批车辆' }),
     M({ id: 'tp-c371', maps: ['tp'], name: '台北捷运 C371 型', short: 'C371', from: 2004, to: 2013, cap: 290, price: 520, ops: 0.92, max: 6, look: 'whiteNew', desc: '新庄线、芦洲线等的车辆' }),
     M({ id: 'tp-c381', maps: ['tp'], name: '台北捷运 C381 型', short: 'C381', from: 2012, to: 9999, cap: 290, price: 500, ops: 0.86, max: 6, look: 'paint', desc: '信义线、松山线的新车' }),
+    // 柏林：定员、价格及通用替换车均为游戏参数。
+    M({id:'be-a1',maps:['be'],name:'柏林小断面木质电车',short:'小断面电车',from:1900,to:1930,cap:130,price:85,ops:1.04,life:30,max:6,kmh:50,look:'wood',desc:'首线筹建期可订购的木质电动车组，性能为模拟值。'}),
+    M({id:'be-small-steel',maps:['be'],name:'小断面钢制电车',short:'小断面钢制车',from:1924,to:9999,cap:150,price:110,ops:.98,life:40,max:8,kmh:70,look:'classicLine',desc:'供既有小断面线更新的通用钢制车，参数为模拟值。'}),
+    M({id:'be-aik',maps:['be'],sys:'be-large',name:'大断面适配小断面电车',short:'适配电车',from:1923,to:1926,cap:130,price:95,ops:1.08,life:30,max:6,kmh:50,look:'wood',desc:'参考首条大断面线初期使用的改装小断面车；带适配设施，仅用于大断面，运力仍较低。参数为模拟值。'}),
+    M({id:'be-large-steel',maps:['be'],sys:'be-large',name:'大断面钢制电车',short:'大断面钢制车',from:1924,to:9999,cap:195,price:145,ops:1.04,life:40,max:8,kmh:70,look:'classicLine',desc:'1924 年起可采购的通用大断面车，较小断面车有更高定员。参数为模拟值。'}),
     // 巴黎
     M({ id: 'pa-m1', maps: ['pa'], name: '巴黎地铁 M1 木质车', short: 'M1', from: 1900, to: 1910, cap: 160, price: 100, ops: 1.05, life: 30, max: 6, kmh: 40, look: 'wood', desc: '1900 年开通时的木质车厢' }),
     M({ id: 'pa-st', maps: ['pa'], name: '巴黎地铁 Sprague-Thomson', short: 'Sprague', from: 1908, to: 1937, cap: 180, price: 120, ops: 1, life: 50, max: 6, kmh: 70, look: 'green', desc: '全钢车身，墨绿涂装，服役半个多世纪' }),
@@ -191,9 +196,10 @@
     return '运营里程 ' + U.fmtNum(open.km, 1) + ' / ' + open.required + ' km 解锁';
   };
   const yearAvailable = function (m, mapId, y) {
-    return y >= m.from && y <= m.to && (!m.maps || m.maps.includes(mapId));
+    return y >= m.from && y <= m.to && (mapId !== 'be' || !!m.maps) && (!m.maps || m.maps.includes(mapId));
   };
   const available = function (m, mapId, y, g) {
+    if (mapId === 'be' && !m.maps) return false;
     if (g && !m.sys && m.kmh > 80 && !F.speedOpen(g, m.kmh).ok) return false;
     return yearAvailable(m, mapId, y) || !!(g && !m.maps && m.kmh > 80);
   };
@@ -202,7 +208,7 @@
   };
   // 本城以后才开放的车型（按开放年份，同年本城车型在前）：购车界面与车队总览提前展示
   F.upcoming = function (mapId, y, g) {
-    return MODELS.filter(m => (!m.maps || m.maps.includes(mapId)) && y <= m.to &&
+    return MODELS.filter(m => (mapId !== 'be' || !!m.maps) && (!m.maps || m.maps.includes(mapId)) && y <= m.to &&
       !available(m, mapId, y, g) && (m.from > y || (g && m.kmh > 80)))
       .sort(function (a, b) { return a.from - b.from || (a.maps ? 0 : 1) - (b.maps ? 0 : 1); });
   };
@@ -257,6 +263,13 @@
   const routesOfLine = function (C) { const m = new Map(); C.routes.forEach(function (rt, r) { let a = m.get(rt.lineId); if (!a) m.set(rt.lineId, a = []); a.push(r); }); return m; };
   // 列车所在的交路：环线按方向；其他按终点站，终点改了（延长）就找经过原终点的路线，再找不到视为失去交路，退回车辆段
   const placeOf = function (C, rs, t) {
+    if(C.beBlocked&&t.beHome!=null){
+      const local=rs.filter(r=>CM.Berlin.east(C.net.stations[C.routes[r].stIds[0]])===t.beHome);
+      if(!local.length)return null;
+      rs=local;
+      // 只有原终点已被截断时才回退。环向和加开交路由下方专用逻辑匹配。
+      if(/^s\d+$/.test(t.svc)&&!local.some(r=>C.routes[r].stIds.includes(t.svc)))return {r:rs[0],d:0};
+    }
     const r0 = C.routes[rs[0]];
     // 加开的交路：交路已取消时列车回到本线的全程交路
     if (t.svc && /^v\d/.test(t.svc)) {
@@ -280,7 +293,7 @@
   F.plan = function (g, net) {
     const fl = g.fleet; if (!fl || !net || !net.C) return null;
     const hit = cache.get(net); if (hit && hit.ver === fl.ver && hit.ym === g.ym()) return hit.plan;
-    const C = net.C, draft = C.net !== g.net, byLine = routesOfLine(C), y = g.clock.y;
+    const C = net.C, draft = (C.beSource||C.net) !== g.net, byLine = routesOfLine(C), y = g.clock.y;
     const plan = C.routes.map(function (rt) { return { avail: [0, 0], units: [[], []], cap: rt.cap, cars: rt.cars, opsF: rt.opsK || 1, manual: null, blocked: 0, slow: 0, floor: F.floorNeed(rt) }; });
     for (const t of fl.trains) {
       if (!t.line) continue; const rs = byLine.get(t.line); if (!rs) continue;
@@ -320,6 +333,7 @@
   F.changed = changed;
   const newTrain = function (g, mdl, cars, cost, line, svc, bought) {
     const fl = g.fleet, t = { id: 'T' + (fl.seq++), model: mdl.id, cars: cars, bought: bought == null ? g.ym() : bought, cost: Math.round(cost), line: line || null, svc: svc || null };
+    if(line&&CM.Berlin.dual(g)&&g.net.lines[line])t.beHome=CM.Berlin.home(g.net,line,svc);
     fl.trains.push(t); return t;
   };
 
@@ -342,6 +356,7 @@
       });
     }
     const beforeSync = g.fleet.ver;
+    CM.Berlin.assignHomes(g);
     F.sync(g);
     g.model.fleetSource = function (net) { return F.plan(g, net); };
     if (bootstrap || g.fleet.ver !== beforeSync) g.model.applyFleet();
@@ -353,6 +368,8 @@
     for (const t of fl.trains) {
       if (!t.line) continue;
       const rs = byLine.get(t.line), pos = rs && placeOf(C, rs, t);
+      if(g.net.lines[t.line]&&CM.Berlin.wall(g))continue;
+      if(g.net.lines[t.line] && CM.BerlinWar?.active(g) && (CM.BerlinWar.closed(g.clock)||g.beRepair?.jobs?.some(j=>g.net.segments[j.id]?.line===t.line)||g.clock.y===1945&&g.clock.m===5))continue;
       if (!g.net.lines[t.line] || !pos) { t.line = null; t.svc = null; n++; continue; }
       const svc = F.svcId(C.routes[pos.r], pos.d);
       if (svc !== t.svc) {
@@ -414,7 +431,7 @@
       for (let d = 0; d < (rt.loop ? 2 : 1); d++) {
         let short = F.floorNeed(rt) - have[r][d]; if (short <= 0) continue;
         const use = [];
-        for (let i = idle.length - 1; i >= 0 && short > 0; i--) if (idle[i].cars <= rt.cars && !tooSlow(idle[i], rt)) { use.push(idle[i].id); idle.splice(i, 1); short--; }
+        for (let i = idle.length - 1; i >= 0 && short > 0; i--) if (CM.Berlin.allowed(g,idle[i],rt.lineId,C.net,F.svcId(rt,d)) && idle[i].cars <= rt.cars && !tooSlow(idle[i], rt)) { use.push(idle[i].id); idle.splice(i, 1); short--; }
         const cost = short > 0 ? price * short : 0;
         adds.push({ line: rt.lineId, svc: F.svcId(rt, d), name: F.svcName(rt, d), use: use, buy: short, model: mdl.id, cars: cars, cost: cost });
         total += cost;
@@ -422,7 +439,7 @@
     });
     ev.fleetAdd = adds;
     for (const a of adds) {
-      if (a.cost > 0.5) { ev.items.push({ kind: 'construction', label: '随线配属列车 · ' + a.name + '：' + a.buy + ' 列（' + F.model(a.model).short + ' ' + a.cars + ' 节）', amount: a.cost, ref: a.line }); }
+      if (a.cost > 0.5) { ev.items.push({ kind: 'construction', label: '随线配属列车 · ' + a.name + '：' + a.buy + ' 列（' + F.model(a.model).short + ' ' + a.cars + ' 节）', amount: a.cost, ref: a.line, svc:a.svc }); }
       if (a.use.length) ev.notes = (ev.notes || []).concat(['调用闲置列车 ' + a.use.length + ' 列给 ' + a.name]);
     }
     ev.total += total; ev.byKind.construction += total;
@@ -437,14 +454,17 @@
   };
 
   // ---------------- 玩家操作 ----------------
-  F.buy = function (g, lid, svc, modelId, cars, n, deferFleetUpdate) {
+  F.buy = function (g, lid, svc, modelId, cars, n, deferFleetUpdate, rate=1) {
     const m = F.model(modelId), y = g.clock.y;
     if (!available(m, g.mapId, y, g)) return { error: F.nameOf(m) + ' 现在买不到' };
     if (lid && (!g.net.lines[lid] || !matchSystem(m, g.net.lines[lid]))) return { error: '车型与线路制式不兼容' };
     if (cars > m.max) return { error: F.shortOf(m) + ' 最长 ' + m.max + ' 节' };
-    const cost = F.price(g, m, cars, y) * n;
+    const cost = F.price(g, m, cars, y) * n * rate;
     if (!g.econ.isFree() && !g.econ.canAffordBuild(cost)) return { error: '资金不足：需要 ' + U.fmtMoney(cost) };
+    const budget=lid&&CM.Berlin.quote(g,g.net,{total:cost,items:[{amount:cost,ref:lid,svc}]});
+    if(budget?.reason)return {error:budget.reason};
     g.econ.spendBuild({ construction: cost }, '购置列车：' + m.short + ' ' + cars + ' 节 × ' + n + ' 列', { y: y, m: g.clock.m, d: g.clock.d }, true);
+    if(budget){g.beState.e-=budget.east;g.beState.last=g.econ.funds}
     for (let i = 0; i < n; i++) newTrain(g, m, cars, cost / n, lid, svc);
     g.logEvent({ tag: '运营', title: '购置列车：' + m.short + ' × ' + n, desc: (lid && g.net.lines[lid] ? '配属 ' + g.net.lines[lid].name + '，' : '停入车辆段，') + cars + ' 节编组，共 ' + U.fmtMoney(cost) + '。' });
     if (!deferFleetUpdate) changed(g);
@@ -485,8 +505,9 @@
     changed(g); return { ok: true, value: v, n: n };
   };
   F.move = function (g, ids, lid, svc) {
+    if(CM.Berlin.wall(g))for(const t of g.fleet.trains)if(t.line&&t.beHome==null)t.beHome=CM.Berlin.home(g.net,t.line,t.svc);
     let n = 0;
-    for (const t of g.fleet.trains) if (ids.indexOf(t.id) >= 0 && (!lid || g.net.lines[lid] && matchSystem(F.model(t.model), g.net.lines[lid]))) { t.line = lid || null; t.svc = lid ? svc : null; n++; }
+    for (const t of g.fleet.trains) if (ids.indexOf(t.id) >= 0 && CM.Berlin.allowed(g,t,lid,g.net,svc) && (!lid || g.net.lines[lid] && matchSystem(F.model(t.model), g.net.lines[lid]))) { t.line = lid || null; t.svc = lid ? svc : null; n++; }
     if (n) changed(g); return n;
   };
   // 车辆段智能分配（v2.6.1 玩家反馈）：闲置列车一列一列分给高峰缺口比例最大的交路，只分站台放得下、速度够的车，优先运力大的车；
@@ -501,7 +522,7 @@
           maxCars:s.maxCars, load, ids:[], stuck:false, purchaseLimit:s.incompatible ? Math.max(0, s.floor - s.avail) : s.short });
       }
     }
-    const fit = function (t, x) { return t.cars <= x.maxCars && !tooSlow(t, x.rt); };
+    const fit = function (t, x) { return CM.Berlin.allowed(g,t,x.lid,g.net,x.svc) && t.cars <= x.maxCars && !tooSlow(t, x.rt); };
     for (;;) {
       let best = null, bs = 0;
       for (const x of needs) { if (x.short <= 0 || x.stuck) continue; const v = Math.min(x.load, 3) + x.short / Math.max(1, x.need); if (v > bs) { bs = v; best = x; } }
@@ -704,6 +725,7 @@
 
   // ---------------- 每月：运力不足与超龄提示 ----------------
   F.monthly = function (g) {
+    if(CM.BerlinWar?.active(g) && (g.beRepair?.jobs?.length || CM.BerlinWar.closed(g.clock)||g.clock.y===1945&&g.clock.m===5))return;
     const fl = g.fleet; if (!fl || !g.model.trafficReady()) return;
     const ym = g.ym(), note = fl.note || (fl.note = {});
     if ((fl.autoAlloc || fl.autoBuy) && note.autoFleetYM !== ym) {
@@ -1176,7 +1198,7 @@
     const draw = function () {
       box.replaceChildren();
       const src = new Map();
-      for (const t of g.fleet.trains) { if (t.line === lid && t.svc === svc) continue; const k = (t.line || '') + '|' + (t.line ? t.svc : ''); let a = src.get(k); if (!a) src.set(k, a = { line: t.line, svc: t.line ? t.svc : null, list: [] }); a.list.push(t); }
+      for (const t of g.fleet.trains) { if (!CM.Berlin.allowed(g,t,lid,g.net,svc)||t.line === lid && t.svc === svc) continue; const k = (t.line || '') + '|' + (t.line ? t.svc : ''); let a = src.get(k); if (!a) src.set(k, a = { line: t.line, svc: t.line ? t.svc : null, list: [] }); a.list.push(t); }
       const keys = Array.from(src.keys()).sort(function (a, b) { return (a[0] === '|' ? -1 : 0) - (b[0] === '|' ? -1 : 0); });
       if (!keys.length) box.appendChild(h('div', { class: 'note' }, '没有其他列车可以调入。'));
       for (const k of keys) {

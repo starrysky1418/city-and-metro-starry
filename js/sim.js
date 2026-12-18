@@ -1097,6 +1097,8 @@
       start[i + 1] = D.n;
     }
     const n = D.n, o = D.out;
+    // 分治期限制跨界出行，同侧出行仍按本地人口、岗位和设施分布。
+    if(CFG.systems?.berlinProfiles)CM.Berlin.demand(this,D,start);
     this.od = { start: start, dest: o.dest.subarray(0, n), t: o.t.map(function (a) { return a.subarray(0, n); }), tot: D.tot, F: F, NZ: NZ, key: fn.key };
     this.version++;
   };
@@ -1316,6 +1318,7 @@
           const dd = D_[v] + U.dist(s2.x, s2.y, city.vx[v], city.vy[v]) * CFG.CELL_M;
           if (dd < best) best = dd;
         }
+        if (C.beBlocked && CM.Berlin.east(st)!==CM.Berlin.east(s2)) continue;
         if (best <= xferM) transfers.push({ a: k, b: m2, m: best });
       }
       for (const v of touched) D_[v] = INF;

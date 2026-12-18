@@ -11,6 +11,14 @@
   const U = CM.U, D = CM.DATA;
   const Eras = {};
   CM.Eras = Eras;
+  // 下一阶段首月不属于当前阶段。
+  Eras.range = (from, next) => {
+    const date = m => Math.floor(m/12) + '.' + String(m%12+1).padStart(2,'0');
+    const a=Math.round(from*12), b=next==null?null:Math.round(next*12);
+    if(b==null)return (a%12?date(a):a/12)+' 起';
+    if(a%12||b%12)return date(a)+'–'+date(b-1);
+    return b-a===12?String(a/12):a/12+'–'+(b/12-1);
+  };
   const TRANS = 1.5;   // 阶段交界前后各 1.5 年平滑过渡（smoothstep），不在某一年突然改变
   const smooth = function (x) { x = U.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   const list = function () { return D.eras || []; };

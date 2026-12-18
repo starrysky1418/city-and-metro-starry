@@ -690,7 +690,9 @@
     else {
       const f = g.econ.funds;
       if (this._funds != null && Math.abs(f - this._funds) >= 300) this.moneyFloat(f - this._funds);
-      this.tweenNum(c.money.v, this._funds == null ? f : this._funds, f, function (x) { return U.fmtMoney(x); });
+      if(!CM.Berlin.dual(g))this.tweenNum(c.money.v, this._funds == null ? f : this._funds, f, function (x) { return U.fmtMoney(x); });
+      const split=CM.Berlin.balance(g);
+      if(split)c.money.v.textContent='西 '+U.fmtMoney(split.w)+' · 东 '+U.fmtMoney(split.e);
       this._funds = f;
       c.money.v.className = 'v' + (f < 0 ? ' bad' : '');
     }
@@ -841,8 +843,113 @@
     if (this.histHost) this.histHost.innerHTML = '';
     if (this.newsHost) this.newsHost.innerHTML = '';
   };
+  UI.prototype.berlinScene=function(g,ev){
+    const doc=document, modal=doc.createElement('dialog'),close=doc.createElement('button');
+    const art=ev.art, h=doc.createElement('div');
+    modal.style.cssText='width:min(980px,94vw);max-height:94vh;padding:0;border:1px solid #746958;background:#151d22;color:#eadfc8;box-shadow:0 0 0 200vmax #050b14cb;overflow:auto';
+    close.style.cssText='cursor:pointer;padding:9px 18px;border:1px solid #a89776;background:#252e31;color:#ffe6ba;font:15px serif;float:right;margin:0 0 8px 12px';
+    close.textContent=art?'返回柏林  →':'跳过演出';
+    h.style.cssText='padding:20px 4%;line-height:1.7;font-size:15px;display:flow-root';
+    h.append(close);
+    const title=doc.createElement('strong');title.style.cssText='display:block;font:600 24px Georgia,SimSun,serif;margin-bottom:8px';
+    title.textContent=art?'1945.05.08　柏林 · 卡尔斯霍斯特':ev.y+'.'+String(ev.m).padStart(2,'0')+'　柏林空袭';
+    h.append(title,doc.createTextNode(ev.desc));
+    const surface=doc.createElement(art?'img':'canvas');
+    surface.style.cssText='display:block;width:100%;max-height:62vh;object-fit:contain';
+    if(art){surface.src='img/berlin-1945.png';surface.alt='德国无条件投降书签署现场（艺术演绎）';
+      const credit=doc.createElement('div');credit.textContent='柏林纪事　 /　 AI 历史插画 · 艺术演绎';credit.style.cssText='margin-top:12px;font-size:12px;color:#bba983';h.append(credit)}
+    modal.append(surface,h);doc.body.append(modal);
+    this.berlinModal=modal;g.setSpeed(0);
+    let audio,voice,frame;
+    close.onclick=()=>modal.close();
+    modal.onclose=()=>{cancelAnimationFrame(frame);audio?.close();modal.remove();this.berlinModal=null};
+    modal.onkeydown=e=>e.stopPropagation();
+    modal.showModal();
+    if(art)return;
+    surface.width=1500;surface.height=720;
+    const c=surface.getContext('2d'),pi=Math.PI;
+    const sat=x=>Math.max(0,Math.min(1,x)),rnd=i=>Math.abs(Math.sin(i*412.74+21.7)*4931)%1;
+function box(x,y,w,h,f,r=0){c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+function dot(x,y,r,f){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=f;c.fill()}
+function line(x,y,X,Y,f,w){c.strokeStyle=f;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke()}
+function txt(s,x,y,z=15,f='#fff',b=600){c.fillStyle=f;c.font=b+' '+z+'px "Microsoft YaHei",sans-serif';c.fillText(s,x,y)}
+function glow(x,y,r,a,b){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,a);g.addColorStop(.37,b);g.addColorStop(1,'transparent');dot(x,y,r,g)}
+    function makeSiren(ctx){
+const gain=ctx.createGain(),filter=ctx.createBiquadFilter(),echo=ctx.createDelay(),wet=ctx.createGain();
+gain.gain.value=0;filter.frequency.value=1750;echo.delayTime.value=.24;wet.gain.value=.21;
+gain.connect(filter).connect(ctx.destination);filter.connect(echo).connect(wet).connect(ctx.destination);
+const wave=ctx.createPeriodicWave(new Float32Array(9),new Float32Array([0,1,.44,.28,.15,.1,.07,.035,.015]));
+const tones=[1,1.011,.762].map((ratio,i)=>{
+const o=ctx.createOscillator(),g=ctx.createGain(),pan=ctx.createStereoPanner();
+o.setPeriodicWave(wave);g.gain.value=[.55,.27,.32][i];pan.pan.value=[-.19,.32,.1][i];
+o.connect(g).connect(pan).connect(gain);o.start();return {o,ratio}});
+return (time,playing)=>{
+const a=ctx.currentTime,u=Math.max(0,time-1.35),cycle=u%4.15;
+const speed=(cycle<1.65?1-.63*Math.exp(-cycle*1.95):.975*Math.exp(-.38*(cycle-1.65)))*Math.exp(-.72*Math.max(0,u-8.3));
+const base=505*speed*(1+.003*Math.sin(u*28)+.006*Math.sin(u*5));
+tones.forEach(({o,ratio})=>o.frequency.setTargetAtTime(base*ratio,a,.045));
+gain.gain.setTargetAtTime(playing?.095*CM.Settings.get('volume')*speed*sat(u*2.4)*sat((12.5-time)/2.5):0,a,.05);
+}}
+
+    if(CM.Settings.get('sound')&&window.AudioContext)try{audio=new AudioContext();voice=makeSiren(audio)}catch{}
+    const C=g.compiled,net=C.net,points=C.stations;
+    if(!points.length){modal.close();return}
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y),x0=Math.min(...xs),y0=Math.min(...ys);
+    const dx=Math.max(...xs)-x0,dy=Math.max(...ys)-y0,z=Math.min(850/(dx||1),360/(dy||1));
+    const pt=(x,y)=>[500+(x-x0-dx/2)*z,240+(y-y0-dy/2)*z];
+    const fires=[];
+    for(const id of ev.raid){
+      const seg=net.segments[id];if(!seg)continue;
+      const a=net.stations[seg.a],b=net.stations[seg.b];
+      fires.push([2.6+fires.length*1.34,...pt((a.x+b.x)/2,(a.y+b.y)/2),id])
+    }
+    if(!fires.length){modal.close();return}
+    const start=performance.now();let prev=0;
+    function paint(now){
+      const t=(now-start)/1000;
+      if(t>8.7||g!==CM.game){modal.close();return}
+      c.setTransform(1.5,0,0,1.5,0,0);box(0,0,1000,480,'#111f30');
+      for(let i=0;i<900;i++)box(rnd(i)*1000,rnd(i+900)*480,2,1,'#eed09a42');
+      c.lineCap='round';
+      for(const seg of Object.values(net.segments)){
+        const a=net.stations[seg.a],b=net.stations[seg.b],hit=fires.find(f=>f[3]===seg.id);
+        const bad=hit?t>=hit[0]:g.beRepair?.jobs.some(j=>j.id===seg.id);
+        if(bad)c.setLineDash([6,5]);line(...pt(a.x,a.y),...pt(b.x,b.y),bad?'#8a9098':net.lines[seg.line].color,4);c.setLineDash([]);
+      }
+      for(const p of points)dot(...pt(p.x,p.y),3.5,'#fff');
+      if(voice)voice(t*.99,true);
+      if(audio)for(const [s] of fires)if(prev<s&&s<=t){
+        const a=audio.currentTime,o=audio.createOscillator(),v=audio.createGain();o.frequency.setValueAtTime(125,a);o.frequency.exponentialRampToValueAtTime(32,a+.5);v.gain.setValueAtTime(.24*CM.Settings.get('volume'),a);v.gain.exponentialRampToValueAtTime(.001,a+.9);o.connect(v).connect(audio.destination);o.start();o.stop(a+1)
+      }
+      prev=t;
+      for(let [s,x,y] of fires){
+let u=t-s;if(u< -1.12)continue;
+if(u<0){
+let p=1+u/1.12, pos=q=>[x+72*(1-q),-49+(y+49)*q*q], [b,a]=pos(p),[bx,ay]=pos(Math.max(0,p-.115));
+let trail=c.createLinearGradient(bx,ay,b,a);trail.addColorStop(0,'#ff9e4300');trail.addColorStop(1,'#ffe7a9');
+line(bx,ay,b,a,trail,1.6+p);glow(b,a,7+p*8,'#fff','#ff9333');dot(b,a,1.2+p,'#fffbe4');continue}
+let k=Math.exp(-u*3);c.globalCompositeOperation='lighter';glow(x,y,46+90*k,'rgba(255,201,84,'+(.4+k)+')','rgba(238,65,9,'+(.18+k*.5)+')');glow(x,y,12+35*k,'#fff0ac','#ff7228');
+if(u<1.2){c.globalAlpha=.55*sat(1-u);c.strokeStyle='#ffda99';c.lineWidth=1.5;c.beginPath();c.ellipse(x,y,86*Math.sqrt(u),60*Math.sqrt(u),0,0,7);c.stroke();for(let j=0;j<28;j++){let r=u*(20+90*rnd(j));dot(x+r*Math.sin(j*9),y+r*Math.cos(j*9)+42*u*u,1.4,'#ffcc63')}c.globalAlpha=1}
+c.globalCompositeOperation='source-over';
+for(let j=0;j<25;j++){let v=(u+rnd(j)*3)%3;if(v>u)continue;c.globalAlpha=.24*(1-v/3);glow(x+v*(12+13*rnd(j)),y-26*v,12+v*14,'#21212b','#34343d')}c.globalAlpha=1;
+for(let j=0;j<9;j++){let v=(u*1.6+rnd(j))%1;glow(x+18*(rnd(j+19)-.5)+v*5,y-v*17,7*(1-v)+1,'#ffe7a4','#fe6911')}}
+for(let [s,x,y] of fires.slice(0,5))if(t>s+.38){dot(x,y,11,'white');dot(x,y,9,'#da3e36');txt('×',x-6,y+6,18)}
+      txt(t<6?'空 袭 警 报':'分段运营　·　抢修队已出动',30,38,18,'#f2c68d');
+      frame=requestAnimationFrame(paint)
+    }
+    frame=requestAnimationFrame(paint)
+  };
+
   UI.prototype.flushHist = function () {
     const g = this.g(); if (!g || g.jumping || this.blocking() || this.celebrationBlocked() || !this._histQ) return;
+    if(this.berlinModal)return;
+    if(g.mapId==='be'){
+      const art=this._histQ.find(e=>e.art),raid=this._histQ.filter(e=>e.raid).at(-1);
+      if(art||raid){
+        this._histQ=this._histQ.filter(e=>!e.art&&!e.raid);
+        if(art||!CM.Settings.reducedMotion()&&raid.y===g.clock.y&&raid.m===g.clock.m){this.berlinScene(g,art||raid);return}
+      }
+    }
     if (this._phaseQ.length) { const er = this._phaseQ[this._phaseQ.length - 1]; this._phaseQ.length = 0; this.showPhaseBanner(er); }
     if (!this._histQ.length) return;
     // 跳月 / 跳年后一次到来的多条事件合成一份「本期要闻」
@@ -881,7 +988,7 @@
       h('span', { class: 'pb-line' }),
       h('div', { class: 'pb-num' }, h('b', null, String(k + 1)), h('small', null, '/ ' + L.length)),
       h('div', { class: 'pb-body' },
-        h('div', { class: 'pb-kick' }, h('span', null, '号外 · 新的发展阶段 · ' + e.from + (to ? '–' + to : ' 年起')), h('span', { class: 'pb-tag' }, e.tag)),
+        h('div', { class: 'pb-kick' }, h('span', null, '号外 · 新的发展阶段 · ' + E.range(e.from,to)), h('span', { class: 'pb-tag' }, e.tag)),
         h('div', { class: 'pb-title' }, e.name),
         outlook ? h('div', { class: 'pb-sub' }, en ? outlook.charAt(0).toUpperCase() + outlook.slice(1) + '.' : outlook + '。') : null,
         prev ? h('div', { class: 'pb-prev' }, ic('chart', 13), h('span', null, prev)) : null,
@@ -1164,7 +1271,7 @@
     const drawTypes = M.systemTypes(drawLine);
     if (!drawTypes.includes(T.buildType)) T.buildType = drawTypes[0];
     const typeCtl = grp('方式', segc(T.buildType, [['underground', '地下', '造价最高；越江为隧道，可穿越山体与保护建筑'], ['surface', '地面', '造价最低；越江为桥梁，两条地面线不能平交'], ['elevated', '高架', '造价居中；越江为桥梁']].filter(x => drawTypes.includes(x[0])), function (v) { T.buildType = v; }));
-    const sizeCtl = function (label) { return grp(label, segc(T.stationSize, ['S', 'M', 'L'].map(function (sz) { return [sz, mc.sizeName[sz].replace('型', ''), mc.sizeName[sz] + '车站：' + U.fmtInt(M.stationCapacity({size:sz,pf:T.stationPlatformForm})) + ' 人次/时 · 编组上限 ' + mc.carsBySize[sz] + ' 节 · 约 ' + U.fmtMoney(M.stationCost(T.buildType, sz, y)*M.formCost({type:T.buildType,pf:T.stationPlatformForm}))]; }), function (v) { T.stationSize = v; })); };
+    const sizeCtl = function (label) { return grp(label, segc(T.stationSize, ['S', 'M', 'L'].map(function (sz) { return [sz, mc.sizeName[sz].replace('型', ''), mc.sizeName[sz] + '车站：' + U.fmtInt(M.stationCapacity({size:sz,pf:T.stationPlatformForm})) + ' 人次/时 · 编组上限 ' + mc.carsBySize[sz] + ' 节 · 约 ' + U.fmtMoney(M.stationCost(T.buildType, sz, y, drawLine)*M.formCost({type:T.buildType,pf:T.stationPlatformForm}))]; }), function (v) { T.stationSize = v; })); };
     const platformCtl = grp('站台', segc(T.stationPlatformForm,
       [['', '自动', '地下默认岛式，地面和高架默认侧式'], ...Object.entries(M.platformForms).map(([value, label]) => [value,label,value==='spanish'?'造价 +30%，车站容量 +50%，停站时间 −30%':value==='side'?'地面与高架新站造价 −5%':'标准容量与停站时间'])],
       function (v) { T.stationPlatformForm = v; }));

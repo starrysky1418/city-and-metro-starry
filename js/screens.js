@@ -5,7 +5,7 @@
   const h = U.h, ic = CM.icon;
   const snd = function (name) { if (CM.Sound) CM.Sound.play(name); };
   const LEVEL = ['入门', '普通', '进阶', '挑战'];
-  const REGION_ORDER = ['中国内地', '中国香港', '中国台湾', '日本', '法国', '虚构'];
+  const REGION_ORDER = ['中国内地', '中国香港', '中国台湾', '日本', '法国', '德国', '虚构'];
 
   // 公告是否已读（本机记录；无法访问本地存储时视为已读，不打扰）
   const NEWS_KEY = 'cm1.newsSeen';
@@ -258,15 +258,15 @@
       }));
       // 大事年表：开局 + 关键历史节点，按历史阶段（与游戏内阶段同色）分组；没有大事的阶段补一个「阶段开始」节点
       const eraList = (mp.data && mp.data.eras) || [], eraAt = function (y) { let k = -1; for (let i = 0; i < eraList.length; i++) if (y >= eraList[i].from) k = i; return k; };
-      const hl = [[y0, '开局']].concat(mp.highlights || []);
+      const hl = [[y0, '开局']].concat((mp.highlights || []).map(([year,title,month])=>[mp.id==='be' && month ? year+(month-1)/12 : year,title]));
       eraList.forEach(function (er, i) { if (er.from > y0 && !hl.some(function (e) { return eraAt(+e[0]) === i; })) hl.push([er.from, '「' + er.name.replace(/（.*）/, '') + '」开始']); });
       hl.sort(function (a, b) { return a[0] - b[0]; });
       const tl = h('div', { class: 'ms2-tl' });
       hl.forEach(function (e, k) {
         const ek = eraList.length ? Math.max(0, eraAt(+e[0])) : -1, first = ek >= 0 && (k === 0 || Math.max(0, eraAt(+hl[k - 1][0])) !== ek), er = eraList[ek];
         const col = ek >= 0 ? UI.ERA_COLORS[ek % UI.ERA_COLORS.length] : null;
-        if (first) { const eh = h('div', { class: 'ms2-era' }, h('b', null, er.name.replace(/（.*）/, '')), h('small', null, er.from + (eraList[ek + 1] ? '–' + (eraList[ek + 1].from - 1) : ' 起'))); eh.style.setProperty('--ec', col); tl.appendChild(eh); }
-        const ev = h('div', { class: 'ms2-ev' + (k === 0 ? ' start' : ''), style: { animationDelay: (0.03 * Math.min(k, 10)) + 's' } }, h('b', null, String(e[0])), h('i'), h('span', null, e[1]));
+        if (first) { const eh = h('div', { class: 'ms2-era' }, h('b', null, er.name.replace(/（.*）/, '')), h('small', null, CM.Eras.range(er.from, eraList[ek + 1]?.from))); eh.style.setProperty('--ec', col); tl.appendChild(eh); }
+        const ev = h('div', { class: 'ms2-ev' + (k === 0 ? ' start' : ''), style: { animationDelay: (0.03 * Math.min(k, 10)) + 's' } }, h('b', null, String(Math.floor(e[0]))), h('i'), h('span', null, e[1]));
         if (col) ev.style.setProperty('--ec', col);
         tl.appendChild(ev);
       });

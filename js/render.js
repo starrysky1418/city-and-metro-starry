@@ -3036,12 +3036,46 @@
     // ---- 地铁 ----
     this.drawDemolitions(ctx, under);
     this.drawScenicZones(ctx, under);
+    if(CM.Berlin.dual(g)&&g.clock.y<1990){
+      const geo=CM.curMap().geo.proj;
+      ctx.save();ctx.beginPath();
+      CM.Berlin.border.forEach(([lat,lon],i)=>{
+        const p=this.P((lon-geo.lon0)*geo.kx,(geo.lat0-lat)*geo.ky,0);
+        if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);
+      });
+      ctx.strokeStyle=CM.Berlin.wall(g)?'#982c39':'#685c80';ctx.lineWidth=2;
+      ctx.setLineDash([8,5]);ctx.stroke();ctx.restore();
+    }
     this.drawMetro(ctx, ui);
     if (t > 0.05 && this.layer === "none") this.drawStationModels(ctx, g.draft && g.draft.compiled || g.compiled, under);
     if (z > 48 && this.layer === 'none') this.drawPlatformForms(ctx, g.draft && g.draft.compiled || g.compiled, under);
     this.drawPortals(ctx, (1 - under) * (1 - this.layerFade));
     if (CM.BgTransit && this.game === CM.game) CM.BgTransit.draw2D(ctx, this, agentAlpha);
-    if (agents) agents.drawTrains(ctx, this, ui);
+    if (agents && !(g.mapId==='be' && CM.BerlinWar.closed(g.clock))) agents.drawTrains(ctx, this, ui);
+    if(g.compiled?.beBlocked&&this.segPx){
+      ctx.save();ctx.strokeStyle='#be4436';ctx.lineWidth=4;ctx.setLineDash([6,5]);
+      ctx.setLineDash([]);ctx.fillStyle='#343541';
+      for(const id of g.compiled.beGhost){
+        const s=g.compiled.net.stations[id],p=this.P(s.x,s.y,0);
+        ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();
+      }
+      ctx.setLineDash([6,5]);
+      for(const id of g.compiled.beBlocked){const a=this.segPx.get(id);if(a?.length>=4)this.strokeArr(ctx,a)}
+      ctx.restore();
+    }
+    if(CM.BerlinWar.active(g)&&this.segPx){
+      const closed=CM.BerlinWar.closed(g.clock),off=CM.BerlinWar.blocks(g,g.compiled.net);
+      ctx.save();ctx.lineWidth=5;ctx.strokeStyle='#555966';ctx.setLineDash([7,5]);
+      for(const id of off||[]){
+        const arr=this.segPx.get(id);if(!arr||arr.length<4)continue;
+        this.strokeArr(ctx,arr);
+        if(!closed&&g.beRepair?.jobs.some(j=>j.id===id)){
+          const x=(arr[0]+arr[arr.length-2])/2,y=(arr[1]+arr[arr.length-1])/2;
+          ctx.fillStyle='#bd3429';ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('×',x,y)
+        }
+      }
+      ctx.restore();
+    }
     if (this.layer === 'station') this.drawStationFlows(ctx);
     if (this.layer === 'tod') this.drawTodLayer(ctx);
     if (CM.Settings.get('taskPins') && !g.preview) this.drawTaskPins(ctx);
