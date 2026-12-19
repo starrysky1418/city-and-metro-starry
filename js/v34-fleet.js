@@ -769,6 +769,54 @@
     if (by.get('')) parts.push('车辆段 ' + by.get('') + ' 列');
     return parts.join('、');
   };
+  // 拥挤交路自动以长编组替换小编组（Starry 社区版）：先用库存合适大车，再用可用建设资金的 25% 购入推荐大编组车型，换下的小车回车辆段供次要线路复用。
+  F.upgradeCrowdedTrains = function (g) {
+    const fl = g.fleet; if (!fl || !g.model || !g.model.net) return { count: 0, total: 0 };
+    const free = g.econ && g.econ.isFree();
+    const availFunds = free ? Infinity : (Math.max(0, g.econ.funds) + Math.max(0, g.econ.capex || 0)) * 0.25;
+    const routes = [];
+    for (const lid of Object.keys(g.net.lines)) {
+      if (fl.ops[lid] && fl.ops[lid].mode === 'manual') continue;
+      for (const s of F.lineInfo(g, lid) || []) {
+        const load = Math.max.apply(null, [0].concat(s.per.map(function (p) { return p ? (p.lf || 0) : 0; })));
+        if (load >= 0.95 && s.units && s.units.some(function (t) { return t.cars < s.maxCars; })) routes.push({ lid: lid, s: s, load: load });
+      }
+    }
+    if (!routes.length) return { count: 0, total: 0 };
+    routes.sort(function (a, b) { return b.load - a.load; });
+    const byId = new Map(fl.trains.map(function (t) { return [t.id, t]; }));
+    const idle = fl.trains.filter(function (t) { return !t.line; });
+    const y = g.clock.y;
+    let count = 0, total = 0;
+    for (const item of routes) {
+      const lid = item.lid, s = item.s;
+      const smalls = s.units.filter(function (t) { return t.cars < s.maxCars; }).sort(function (a, b) { return F.capOf(a) - F.capOf(b); });
+      for (const t of smalls) {
+        const idx = idle.findIndex(function (car) {
+          return car.cars > t.cars && car.cars <= s.maxCars && systemFit(g, car, s.rt) && !tooSlow(car, s.rt) && F.capOf(car) > F.capOf(t) && !F.overAge(g, car);
+        });
+        if (idx >= 0) {
+          const car = idle.splice(idx, 1)[0];
+          car.line = lid; car.svc = s.id;
+        } else {
+          const mdl = F.recommend(g.mapId, y, s.rt.kmh, s.rt.sys);
+          if (!mdl) continue;
+          const cars = Math.min(s.maxCars, mdl.max);
+          if (cars <= t.cars) continue;
+          const price = F.price(g, mdl, cars, y);
+          if (!free && price > availFunds - total) continue;
+          const res = F.buy(g, lid, s.id, mdl.id, cars, 1, true);
+          if (!res || !res.ok) continue;
+          total += res.cost || 0;
+        }
+        const old = byId.get(t.id);
+        if (old) { old.line = null; old.svc = null; idle.push(old); }
+        count++;
+      }
+    }
+    if (count) changed(g);
+    return { count: count, total: total };
+  };
   // ---------------- 每月：运力不足与超龄提示 ----------------
   F.monthly = function (g) {
     const fl = g.fleet; if (!fl || !g.model.trafficReady()) return;
@@ -778,6 +826,13 @@
       let p = F.allocPlan(g); if (p.moved) F.applyAlloc(g, p);
       // 买车后高峰所需列车会随运力重新估算，最多补三轮
       for (let k = 0; autoBuy && k < 3; k++) { p = F.allocPlan(g); if (!(p.unmet > 0)) break; const b = F.autoBuy(g, p); if (b.limited) fl._limited = ym; if (!b.n) break; p = F.allocPlan(g); if (p.moved) F.applyAlloc(g, p); }
+      if (autoBuy) {
+        const upgraded = F.upgradeCrowdedTrains(g);
+        if (upgraded.count) {
+          const p2 = F.allocPlan(g); if (p2.moved) F.applyAlloc(g, p2);
+          g.emit('toast', { kind: 'info', text: '拥挤交路已自动换上 ' + upgraded.count + ' 列长编组车' });
+        }
+      }
     }
     // 运力不足提示（v3.0 玩家反馈：提示太多）：缺口至少 2 列且达到所需的 15% 才提示；同一个月的几条线路合成一条；
     // 打开智能分配与自动购车时（缺车只因为资金不够）同一线路每 12 个月最多提一次，没打开时 6 个月
