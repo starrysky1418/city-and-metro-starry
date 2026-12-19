@@ -750,7 +750,7 @@
   Tools.prototype.nextLineColor = function (raw) {
     const net = this.net(), used = new Set(Object.values(net.lines).map(function (l) { return l.num; }));
     let n = 1; while (used.has(n)) n++;
-    const cols = CM.DATA.lineColorsNice, color = this.newLineColor || cols[(n - 1) % cols.length];
+    const color = this.newLineColor || (M.nextLineColor ? M.nextLineColor(net, n) : CM.DATA.lineColorsNice[(n - 1) % CM.DATA.lineColorsNice.length]);
     return raw ? color : AX.line({ num: n, color: color });
   };
   // 当前绘制线路允许的最小转弯半径（米）：延长既有线路按该线的运行速度，新线路按选定的运行速度

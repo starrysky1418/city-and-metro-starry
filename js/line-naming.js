@@ -307,7 +307,19 @@
       const oldName = line.name;
       line.name = res.name;
       line.autoNamed = res.id;
-      if (!line.customColor) line.color = res.color;
+      if (!line.customColor) {
+        line.color = res.color;
+        // 避免同城未手动配色的默认线路与刚分配的官方色撞色（例如 1 号线与丸之内线同为红色）
+        if (CM.Metro && CM.Metro.colorDist && CM.Metro.nextLineColor) {
+          for (const oid in g.net.lines) {
+            const other = g.net.lines[oid];
+            if (!other || oid === lid || other.rail || other.customColor || other.autoNamed) continue;
+            if (CM.Metro.colorDist(other.color, line.color) < 95) {
+              other.color = CM.Metro.nextLineColor(g.net, other.num, oid);
+            }
+          }
+        }
+      }
       applied.push({ lid: lid, oldName: oldName, name: res.name, color: line.color, pct: res.pct });
       g.logEvent({ tag: '运营', title: '智能线路命名：' + res.name, desc: oldName + ' 与真实「' + res.name + '」走廊匹配度 ' + res.pct + '%，已自动命名并匹配官方配色（可随时手动修改）。' });
     }

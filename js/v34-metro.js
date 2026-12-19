@@ -1071,12 +1071,36 @@
   // 站台半长（格）：按本线可停的节数，每节约 20 m（拖动建站与站台长度手柄用，v3.9）
   M.platHalf = function (net, sid, lid) { return M.platCars(net, sid, lid) * 10 / CFG.CELL_M; };
 
+  function hexRgb(hex) {
+    const s = String(hex || '').replace('#', '');
+    if (s.length !== 6) return null;
+    const n = parseInt(s, 16);
+    return isNaN(n) ? null : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  M.colorDist = function (a, b) {
+    const ra = hexRgb(a), rb = hexRgb(b);
+    if (!ra || !rb) return 999;
+    return Math.hypot(ra[0] - rb[0], ra[1] - rb[1], ra[2] - rb[2]);
+  };
+  M.nextLineColor = function (net, num, excludeId) {
+    const cols = D.lineColorsNice || ['#d63031', '#2f6fa8', '#2c9e69', '#e67e22', '#8e44ad'];
+    const used = Object.values((net && net.lines) || {}).filter(function (l) { return l && l.id !== excludeId && l.color; }).map(function (l) { return l.color; });
+    const start = Math.max(0, (num || 1) - 1) % cols.length;
+    let best = cols[start], bestMin = -1;
+    for (let k = 0; k < cols.length; k++) {
+      const c = cols[(start + k) % cols.length];
+      let minD = Infinity;
+      for (const u of used) { const d = M.colorDist(c, u); if (d < minD) minD = d; }
+      if (minD >= 95) return c;
+      if (minD > bestMin) { bestMin = minD; best = c; }
+    }
+    return best;
+  };
   M.newLine = function (net, name) {
     const used = new Set(Object.values(net.lines).map(function (l) { return l.num; }));
     let num = 1; while (used.has(num)) num++;
     const id = M.newId(net, 'l');
-    const cols = D.lineColorsNice;
-    net.lines[id] = { id: id, num: num, name: name || (num + ' 号线'), color: cols[(num - 1) % cols.length], root: null };
+    net.lines[id] = { id: id, num: num, name: name || (num + ' 号线'), color: M.nextLineColor(net, num), root: null };
     return id;
   };
   // 线路徽标（线路图端点、图例、跟随卡）：取当前名称，改名后随之变化（玩家反馈：以前一直显示开局时的编号）
