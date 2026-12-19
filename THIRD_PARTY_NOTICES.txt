@@ -98,3 +98,13 @@ Qingdao and Xi’an geography
 The Qingdao and Xi’an base maps (js/geo_qd.js and js/geo_xa.js) derive from OpenStreetMap contributors, ODbL 1.0, using the OpenFreeMap 2026-11-15 vector tile snapshot. See https://www.openstreetmap.org/copyright and https://openfreemap.org/.
 
 The Ningbo base map (js/geo_nb.js) derives from OpenStreetMap contributors, ODbL 1.0, using the OpenFreeMap 2026-11-15 vector tile snapshot. See https://www.openstreetmap.org/copyright and https://openfreemap.org/.
+
+Three.js
+--------
+Copyright (c) 2010-2024 Three.js Authors
+Source: https://threejs.org/ (npm package three@0.170.0)
+License: MIT
+Included license: js/vendor/three/LICENSE.txt
+Used by the 3D view / 用于三维视图。js/vendor/three/three.min.js is the official
+build/three.module.min.js wrapped as a classic script; its export list is
+exposed as window.THREE and the code is otherwise unchanged.
