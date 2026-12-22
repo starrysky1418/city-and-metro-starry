@@ -761,7 +761,10 @@
     if (on !== this._cmpOn) { this._cmpOn = on; el.setAttribute('data-tip', on ? '视角复位：回到全图，转回正北并恢复默认俯仰 · 右键拖动或拖动指南针调整视角' : '视角复位：回到全图'); }
     if (deg !== this._cmpDeg) { this._cmpDeg = deg; el.firstChild.style.transform = 'rotate(' + deg + 'deg)'; }
   };
-  UI.prototype.drawOverlay = function (ctx, R) { this.tools.drawOverlay(ctx, R); if (this.tools.tagRect || this.tools.tagPrev) this.placeTip(this.tools.tagRect); if (CM.Corp) CM.Corp.drawOverlay(ctx, R, this); this.updateScale(R); this.updateCompass(R); };
+  UI.prototype.drawOverlay = function (ctx, R) {
+    const flow = this.roadFlow;
+    if (flow && this.g()?.model.road.links[flow.link.id] === flow.link && this.g().model.settled) flow.draw(ctx, R, flow);
+    this.tools.drawOverlay(ctx, R); if (this.tools.tagRect || this.tools.tagPrev) this.placeTip(this.tools.tagRect); if (CM.Corp) CM.Corp.drawOverlay(ctx, R, this); this.updateScale(R); this.updateCompass(R); };
   // 比例尺：画面中心横向 100 px 对应的地面距离，长度取 1-2-5 序列里不超过约 120 px 的最大值；只在内容变化时写入
   const SCALE_M = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
   UI.prototype.updateRenderStats = function () {
@@ -1996,6 +1999,7 @@
     rows.push(h('div', { class: 'lp-row', role: 'group', 'aria-label': '小工具' },
       opt('graticule', '网格', '显示网格一格的实际距离；建站与绘线时可吸附', !!CM.Grid.on(), 'view.grid', function () { self.toggleGrid(); self.renderLayerPanel(); }),
       opt('ruler', '测距', '量距离，估算步行与乘车时间、站数和建设费', !!T && T.tool === 'measure', 'tool.measure', function () { T.setTool(T.tool === 'measure' ? 'select' : 'measure'); self.toggleLayerPanel(false); }),
+      opt('train', '背景铁路', '在地图底层叠显市郊铁路与国铁/私铁走廊（可独立开关，不影响客流模拟）', S.get('bgRail') !== false, null, flip('bgRail')),
       opt('lineTag', '线路标注', '在地图的线路上标出线路编号', !!S.get('lineTags'), null, flip('lineTags')),
       opt('flag', '任务标记', '在地图上标出进行中任务的地点，点击查看任务', !!S.get('taskPins'), null, flip('taskPins'))));
     rows.forEach(function (row, i) { if (i) p.appendChild(h('i', { class: 'lp-sep' })); p.appendChild(row); });
@@ -2204,6 +2208,9 @@
             list.appendChild(h('div', { class: 'li', 'data-tip': s.L.name + (ls.auto ? '' : '：' + s.L.stops.length + ' 站') + (s.L.y1 && !ls.auto ? '，' + yr(s.L.y1) + '停运' : '') }, (function () { const ic2 = lineIcon(s.L); if (!s.on) ic2.style.opacity = 0.4; return ic2; })(), s.L.name + ' · ' + state));
           }
           box.appendChild(list);
+          if (!ls.auto && !ferry) {
+            box.appendChild(h('button', { class: 'btn sm', style: { width: '100%', marginTop: '6px' }, onclick: function () { self.openOpsApp('bgrail'); } }, ic('chart', 13), ' 查看全部背景铁路客流与断面 →'));
+          }
         } else box.appendChild(h('div', { class: 'tiny muted', style: { margin: '4px 0 2px' } }, '客流正在计算。'));
         note = noteParts(ferry ? '颜色为各片区居民的出行里乘' + ferryName + '的比例。' : '颜色为各片区居民的出行里乘铁路的比例。', ls.auto ? '本图的线路由地图上标注的车站和码头串成，班次和速度按通用值估算。' : '', mix, '铁路和渡轮不归你经营，不占道路。');
         break;
@@ -2296,7 +2303,7 @@
   };
   UI.prototype.closePanel = function (silent) {
     if (!silent && this.stack.length) snd('close');
-    this.stack = []; this.live = []; this.multi = null;
+    this.stack = []; this.live = []; this.multi = null; this.roadFlow = null;
     if (this.right.contains(document.activeElement)) document.activeElement.blur();
     this.right.inert = true;
     this.right.setAttribute('aria-hidden', 'true');
@@ -2316,7 +2323,7 @@
   UI.prototype.renderPage = function (anim) {
     const top = this.stack[this.stack.length - 1];
     if (!top || !this.g()) { this.closePanel(true); return; }
-    this.live = [];
+    this.live = []; this.roadFlow = null;
     // 网络刚变化、车站客流尚未按新网络统计时渲染的页面：统计完成后自动重绘一次（见 tick）
     this.pageDailyStale = !!this.g().model.dailyStale;
     const scroll = anim ? 0 : this.rBody.scrollTop;

@@ -324,6 +324,7 @@
   }
 
   function migrateCity(payload) {
+    CM.migrateClassicGrid?.(payload);
     const mp = saveMap(payload);
     // 地图数据版本：缺省为 1（1.4 版及更早的广州 / 青湾存档）。存档版本高于当前地图数据时拒绝载入；
     // 低于当前版本时按地图登记的迁移函数处理（迁移只作用于解析出的副本，失败时原存档不受影响）

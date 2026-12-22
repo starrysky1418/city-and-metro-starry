@@ -37,23 +37,23 @@
     M({ id: 'sy-millennium', maps: ['sy'], name: '千禧双层列车', short: '千禧列车', from: 2002, to: 2011, cap: 280, price: 430, ops: 1.02, life: 35, max: 8, kmh: 100, look: 'steel', lookX: { band: '#e8b400' }, desc: '城铁在 2000 年代初订造的双层车，座位多，但上下车慢' }),
     M({ id: 'sy-waratah', maps: ['sy'], name: '沃拉塔双层列车', short: '沃拉塔', from: 2011, to: 9999, cap: 290, price: 460, ops: 0.95, life: 35, max: 8, kmh: 115, look: 'whiteNew', lookX: { band: '#f2a900' }, desc: '有空调的新一代双层车，城铁的主力车型' }),
     M({ id: 'sy-metropolis', maps: ['sy'], name: '悉尼地铁 Metropolis（阿尔斯通）', short: 'Metropolis', from: 2018, to: 9999, cap: 200, price: 420, ops: 0.8, life: 35, max: 8, kmh: 100, look: 'future', lookX: { band: '#168388' }, desc: '单层车厢、全自动运行，座位少、车门宽，上下车快' }),
-    M({ id: 'ny-gibbs', maps: ['ny'], name: '吉布斯钢制车', short: '吉布斯车', from: 1900, to: 1916, cap: 150, price: 300, ops: 1.1, life: 35, max: 8, kmh: 50, look: 'wood', lookX: { body: '#6b3a2a' }, desc: '世界最早的全钢地铁车厢之一，1904 年起为纽约第一条地铁订造' }),
-    M({ id: 'ny-hiv', maps: ['ny'], name: '高压控制车（Hi-V）', short: 'Hi-V', from: 1909, to: 1925, cap: 170, price: 330, ops: 1.05, life: 40, max: 8, kmh: 55, look: 'classicLine', lookX: { body: '#6b3a2a', band: '#e7dcc4' }, desc: '1910 年前后加装中门，上下车更快，一直用到 1950 年代末' }),
-    M({ id: 'ny-bmt', maps: ['ny'], name: 'BMT 标准车', short: 'BMT 标准车', from: 1914, to: 1930, cap: 210, price: 380, ops: 1, life: 45, max: 8, kmh: 60, look: 'classicLine', lookX: { body: '#5a6b52', band: '#e7dcc4' }, desc: '车身宽大，每节 67 英尺，运量明显提高' }),
-    M({ id: 'ny-r1', maps: ['ny'], name: 'R1 型车', short: 'R1', from: 1930, to: 1948, cap: 220, price: 420, ops: 0.98, life: 45, max: 8, kmh: 65, look: 'classicLine', lookX: { body: '#3f5a42', band: '#d8d2bd' }, desc: '市营独立地铁的第一代车辆' }),
-    M({ id: 'ny-r10', maps: ['ny'], name: 'R10 型车', short: 'R10', from: 1948, to: 1964, cap: 230, price: 500, ops: 0.96, life: 40, max: 8, kmh: 70, look: 'steel', lookX: { band: '#4a6fa5' }, desc: '战后第一批新车，全焊接车身，配动力制动' }),
-    M({ id: 'ny-r32', maps: ['ny'], name: 'R32 型“亮车”', short: 'R32', from: 1964, to: 1975, cap: 240, price: 600, ops: 0.97, life: 55, max: 8, kmh: 75, look: 'steel', lookX: { band: '#2b6cb0' }, desc: '不锈钢车身，在线路上跑了将近 60 年' }),
-    M({ id: 'ny-r46', maps: ['ny'], name: 'R46 型车', short: 'R46', from: 1975, to: 1999, cap: 260, price: 750, ops: 0.95, life: 45, max: 8, kmh: 80, look: 'steel', lookX: { band: '#2b6cb0' }, desc: '75 英尺长的大型车厢，运量很大，但一度故障频发' }),
-    M({ id: 'ny-r142', maps: ['ny'], name: 'R142 型车', short: 'R142', from: 1999, to: 2010, cap: 270, price: 900, ops: 0.9, life: 40, max: 8, kmh: 90, look: 'whiteNew', desc: '新一代不锈钢车，有电子报站和交流电机' }),
-    M({ id: 'ny-r160', maps: ['ny'], name: 'R160 型车', short: 'R160', from: 2006, to: 2023, cap: 280, price: 950, ops: 0.87, life: 40, max: 8, kmh: 90, look: 'whiteNew', desc: '数量最多的现役车型之一，车内有动态线路图' }),
-    M({ id: 'ny-r211', maps: ['ny'], name: 'R211 型车', short: 'R211', from: 2023, to: 9999, cap: 300, price: 1000, ops: 0.84, life: 40, max: 8, kmh: 100, look: 'future', desc: '车门更宽，部分列车是贯通客室' }),
-    M({ id: 'sg-c151', maps: ['sg'], name: '新加坡地铁 C151（川崎重工）', short: 'C151', from: 1986, to: 2000, cap: 310, price: 520, ops: 1, life: 35, max: 6, look: 'steel', lookX: { band: '#d42e12' }, desc: '首期工程的不锈钢 6 节编组列车' }),
-    M({ id: 'sg-c651', maps: ['sg'], name: '新加坡地铁 C651（西门子）', short: 'C651', from: 1994, to: 2002, cap: 310, price: 520, ops: 0.97, max: 6, look: 'white', desc: '1990 年代增购的 6 节编组列车' }),
-    M({ id: 'sg-c751a', maps: ['sg'], name: '东北线 C751A（阿尔斯通）', short: 'C751A', from: 2002, to: 2012, cap: 310, price: 500, ops: 0.92, max: 6, look: 'whiteNew', desc: '东北线的全自动列车' }),
-    M({ id: 'sg-c830', maps: ['sg'], name: '环线 C830（阿尔斯通）', short: 'C830', from: 2008, to: 2018, cap: 290, price: 470, ops: 0.9, max: 4, look: 'whiteNew', desc: '环线的中运量全自动列车' }),
-    M({ id: 'sg-c151a', maps: ['sg'], name: '新加坡地铁 C151A（川崎重工·四方）', short: 'C151A', from: 2010, to: 2020, cap: 310, price: 470, ops: 0.88, max: 6, look: 'whiteNew', desc: '南北线和东西线增购的列车' }),
-    M({ id: 'sg-r151', maps: ['sg'], name: '新加坡地铁 R151（庞巴迪）', short: 'R151', from: 2018, to: 9999, cap: 310, price: 460, ops: 0.84, max: 6, look: 'future', desc: '替换首批车辆的新一代列车' }),
-    M({ id: 'sg-t251', maps: ['sg'], name: '汤申—东海岸线 T251（川崎重工·四方）', short: 'T251', from: 2019, to: 9999, cap: 300, price: 460, ops: 0.84, max: 4, look: 'future', desc: '汤申—东海岸线的 4 节全自动列车' }),
+    M({ id: 'ny-gibbs', maps: ['ny','ny1990'], name: '吉布斯钢制车', short: '吉布斯车', from: 1900, to: 1916, cap: 150, price: 300, ops: 1.1, life: 35, max: 8, kmh: 50, look: 'wood', lookX: { body: '#6b3a2a' }, desc: '世界最早的全钢地铁车厢之一，1904 年起为纽约第一条地铁订造' }),
+    M({ id: 'ny-hiv', maps: ['ny','ny1990'], name: '高压控制车（Hi-V）', short: 'Hi-V', from: 1909, to: 1925, cap: 170, price: 330, ops: 1.05, life: 40, max: 8, kmh: 55, look: 'classicLine', lookX: { body: '#6b3a2a', band: '#e7dcc4' }, desc: '1910 年前后加装中门，上下车更快，一直用到 1950 年代末' }),
+    M({ id: 'ny-bmt', maps: ['ny','ny1990'], name: 'BMT 标准车', short: 'BMT 标准车', from: 1914, to: 1930, cap: 210, price: 380, ops: 1, life: 45, max: 8, kmh: 60, look: 'classicLine', lookX: { body: '#5a6b52', band: '#e7dcc4' }, desc: '车身宽大，每节 67 英尺，运量明显提高' }),
+    M({ id: 'ny-r1', maps: ['ny','ny1990'], name: 'R1 型车', short: 'R1', from: 1930, to: 1948, cap: 220, price: 420, ops: 0.98, life: 45, max: 8, kmh: 65, look: 'classicLine', lookX: { body: '#3f5a42', band: '#d8d2bd' }, desc: '市营独立地铁的第一代车辆' }),
+    M({ id: 'ny-r10', maps: ['ny','ny1990'], name: 'R10 型车', short: 'R10', from: 1948, to: 1964, cap: 230, price: 500, ops: 0.96, life: 40, max: 8, kmh: 70, look: 'steel', lookX: { band: '#4a6fa5' }, desc: '战后第一批新车，全焊接车身，配动力制动' }),
+    M({ id: 'ny-r32', maps: ['ny','ny1990'], name: 'R32 型“亮车”', short: 'R32', from: 1964, to: 1975, cap: 240, price: 600, ops: 0.97, life: 55, max: 8, kmh: 75, look: 'steel', lookX: { band: '#2b6cb0' }, desc: '不锈钢车身，在线路上跑了将近 60 年' }),
+    M({ id: 'ny-r46', maps: ['ny','ny1990'], name: 'R46 型车', short: 'R46', from: 1975, to: 1999, cap: 260, price: 750, ops: 0.95, life: 45, max: 8, kmh: 80, look: 'steel', lookX: { band: '#2b6cb0' }, desc: '75 英尺长的大型车厢，运量很大，但一度故障频发' }),
+    M({ id: 'ny-r142', maps: ['ny','ny1990'], name: 'R142 型车', short: 'R142', from: 1999, to: 2010, cap: 270, price: 900, ops: 0.9, life: 40, max: 8, kmh: 90, look: 'whiteNew', desc: '新一代不锈钢车，有电子报站和交流电机' }),
+    M({ id: 'ny-r160', maps: ['ny','ny1990'], name: 'R160 型车', short: 'R160', from: 2006, to: 2023, cap: 280, price: 950, ops: 0.87, life: 40, max: 8, kmh: 90, look: 'whiteNew', desc: '数量最多的现役车型之一，车内有动态线路图' }),
+    M({ id: 'ny-r211', maps: ['ny','ny1990'], name: 'R211 型车', short: 'R211', from: 2023, to: 9999, cap: 300, price: 1000, ops: 0.84, life: 40, max: 8, kmh: 100, look: 'future', desc: '车门更宽，部分列车是贯通客室' }),
+    M({ id: 'sg-c151', maps: ['sg','sg1985'], name: '新加坡地铁 C151（川崎重工）', short: 'C151', from: 1986, to: 2000, cap: 310, price: 520, ops: 1, life: 35, max: 6, look: 'steel', lookX: { band: '#d42e12' }, desc: '首期工程的不锈钢 6 节编组列车' }),
+    M({ id: 'sg-c651', maps: ['sg','sg1985'], name: '新加坡地铁 C651（西门子）', short: 'C651', from: 1994, to: 2002, cap: 310, price: 520, ops: 0.97, max: 6, look: 'white', desc: '1990 年代增购的 6 节编组列车' }),
+    M({ id: 'sg-c751a', maps: ['sg','sg1985'], name: '东北线 C751A（阿尔斯通）', short: 'C751A', from: 2002, to: 2012, cap: 310, price: 500, ops: 0.92, max: 6, look: 'whiteNew', desc: '东北线的全自动列车' }),
+    M({ id: 'sg-c830', maps: ['sg','sg1985'], name: '环线 C830（阿尔斯通）', short: 'C830', from: 2008, to: 2018, cap: 290, price: 470, ops: 0.9, max: 4, look: 'whiteNew', desc: '环线的中运量全自动列车' }),
+    M({ id: 'sg-c151a', maps: ['sg','sg1985'], name: '新加坡地铁 C151A（川崎重工·四方）', short: 'C151A', from: 2010, to: 2020, cap: 310, price: 470, ops: 0.88, max: 6, look: 'whiteNew', desc: '南北线和东西线增购的列车' }),
+    M({ id: 'sg-r151', maps: ['sg','sg1985'], name: '新加坡地铁 R151（庞巴迪）', short: 'R151', from: 2018, to: 9999, cap: 310, price: 460, ops: 0.84, max: 6, look: 'future', desc: '替换首批车辆的新一代列车' }),
+    M({ id: 'sg-t251', maps: ['sg','sg1985'], name: '汤申—东海岸线 T251（川崎重工·四方）', short: 'T251', from: 2019, to: 9999, cap: 300, price: 460, ops: 0.84, max: 4, look: 'future', desc: '汤申—东海岸线的 4 节全自动列车' }),
     // 通用车型（虚构）：各城市都能买，按年代更替
     M({ id: 'gen-early', name: '早期木质电动车', short: '木质车', from: 1900, to: 1938, cap: 170, price: 110, ops: 1.05, life: 35, max: 6, kmh: 50, look: 'wood', desc: '木质车身、通风顶，车厢小、运营费用高' }),
     M({ id: 'gen-classic', name: '战后钢制通勤车', short: '钢制车', from: 1936, to: 1974, cap: 220, price: 170, ops: 1.03, life: 32, max: 6, kmh: 70, look: 'classicLine', desc: '全钢车身、整车涂装' }),
@@ -86,16 +86,26 @@
     M({ id: 'sy-variotram', maps: ['sy'], sys: 'lrt', name: 'Variotram 轻轨车（阿德特兰兹）', short: 'Variotram', from: 1997, to: 2015, cap: 200, price: 300, ops: 1, life: 30, max: 2, kmh: 70, look: 'white', lookX: { band: '#e4002b' }, desc: '1997 年轻轨通车时的低地板铰接车' }),
     M({ id: 'sy-urbos', maps: ['sy'], sys: 'lrt', name: 'Urbos 3 轻轨车（CAF）', short: 'Urbos 3', from: 2014, to: 9999, cap: 220, price: 330, ops: 0.9, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#e4002b' }, desc: '内西轻轨换上的新车，后来也用在帕拉马塔' }),
     M({ id: 'sy-citadis', maps: ['sy'], sys: 'lrt', name: 'Citadis X05 轻轨车（阿尔斯通）', short: 'Citadis X05', from: 2019, to: 9999, cap: 225, price: 340, ops: 0.86, max: 2, kmh: 70, look: 'future', lookX: { band: '#e4002b' }, desc: '乔治街轻轨的车，两列连挂约 450 人，市中心一段用地面供电' }),
-    M({ id: 'sg-cx100', maps: ['sg'], sys: 'lrt', name: '轻轨 C801（庞巴迪 CX-100）', short: 'C801', from: 1995, to: 9999, cap: 105, price: 250, ops: 0.95, life: 30, max: 2, kmh: 60, look: 'white', lookX: { band: '#748477' }, desc: '武吉班让轻轨的全自动胶轮车，车身小、转弯半径小' }),
-    M({ id: 'sg-crystal', maps: ['sg'], sys: 'lrt', name: '轻轨 C810（三菱 Crystal Mover）', short: 'C810', from: 2003, to: 9999, cap: 105, price: 260, ops: 0.9, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#748477' }, desc: '盛港、榜鹅轻轨的全自动胶轮车，2016 年起两节连挂' }),
+    M({ id: 'sg-cx100', maps: ['sg','sg1985'], sys: 'lrt', name: '轻轨 C801（庞巴迪 CX-100）', short: 'C801', from: 1995, to: 9999, cap: 105, price: 250, ops: 0.95, life: 30, max: 2, kmh: 60, look: 'white', lookX: { band: '#748477' }, desc: '武吉班让轻轨的全自动胶轮车，车身小、转弯半径小' }),
+    M({ id: 'sg-crystal', maps: ['sg','sg1985'], sys: 'lrt', name: '轻轨 C810（三菱 Crystal Mover）', short: 'C810', from: 2003, to: 9999, cap: 105, price: 260, ops: 0.9, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#748477' }, desc: '盛港、榜鹅轻轨的全自动胶轮车，2016 年起两节连挂' }),
     M({ id: 'pa-tfs', maps: ['pa'], sys: 'tram', name: 'TFS 标准有轨电车（阿尔斯通）', short: 'TFS', from: 1990, to: 2012, cap: 180, price: 280, ops: 1, life: 30, max: 2, kmh: 70, look: 'white', lookX: { band: '#5bb5e0' }, desc: '法国标准有轨电车，T1 通车时的车，中间段为低地板' }),
     M({ id: 'pa-citadis302', maps: ['pa'], sys: 'tram', name: 'Citadis 302 有轨电车（阿尔斯通）', short: 'Citadis 302', from: 2003, to: 9999, cap: 200, price: 300, ops: 0.92, max: 2, kmh: 70, look: 'steel', lookX: { band: '#5bb5e0' }, desc: '全低地板的五模块电车，用在 T2 等郊区线' }),
     M({ id: 'pa-citadis402', maps: ['pa'], sys: 'tram', name: 'Citadis 402 有轨电车（阿尔斯通）', short: 'Citadis 402', from: 2006, to: 9999, cap: 300, price: 380, ops: 0.88, max: 2, kmh: 70, look: 'whiteNew', lookX: { band: '#5bb5e0' }, desc: '元帅大道 T3 的长编组电车，约 43 m、300 人' }),
-    M({ id: 'tj-dk', maps: ['tj'], name: '天津地铁早期电动车（长春客车厂）', short: '早期车', from: 1980, to: 2001, cap: 220, price: 200, ops: 1.02, life: 30, max: 4, kmh: 80, look: 'classicLine', desc: '1984 年旧地铁全线通车时的国产电动车，4 节编组' }),
-    M({ id: 'tj-b', maps: ['tj'], name: '天津地铁 B 型车（1 号线）', short: '天津 B 型', from: 2005, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', desc: '2006 年 1 号线通车时的 B 型车，6 节编组' }),
-    M({ id: 'tj-rapid100', maps: ['tj'], sys: 'rapid', name: '津滨快线 B 型车（长春客车厂）', short: '津滨快车', from: 2000, to: 2018, cap: 230, price: 380, ops: 1, life: 30, max: 6, kmh: 100, look: 'steel', lookX: { band: '#0f6eb6' }, desc: '津滨轻轨（今 9 号线）一类快线用的 B 型车，最高 100 km/h' }),
-    M({ id: 'tj-rapid120', maps: ['tj'], sys: 'rapid', name: '市域快线 B 型车（120 km/h）', short: '市域 120', from: 2010, to: 9999, cap: 230, price: 420, ops: 0.95, max: 8, kmh: 120, look: 'whiteNew', lookX: { band: '#0f6eb6' }, desc: '市域线路用的快速 B 型车，最高 120 km/h' }),
-    M({ id: 'tj-rapid160', maps: ['tj'], sys: 'rapid', name: '市域 D 型车（160 km/h）', short: '市域 D 型', from: 2019, to: 9999, cap: 230, price: 480, ops: 0.9, max: 8, kmh: 160, look: 'future', lookX: { band: '#0f6eb6' }, desc: '为京津冀市域快线研制的 D 型车，最高 160 km/h，站距大的线路才开得出速度' }),
+    M({ id: 'nb-b80', maps: ['nb'], name: '宁波地铁 B 型', short: '宁波 B 型', from: 2009, to: 9999, cap: 245, price: 420, ops: 0.92, max: 6, kmh: 80, look: 'steel', lookX: { band: '#167bbc' }, desc: '参考宁波轨道交通 1 号线六节 B 型车。游戏允许在开局提前采购。' }),
+    M({ id: 'nb-s160', maps: ['nb'], name: '宁波市域快车 S160', short: '宁波 S160', from: 2030, to: 9999, cap: 225, price: 660, ops: 1.21, max: 8, kmh: 160, look: 'future', lookX: { band: '#297c70' }, desc: '游戏虚构的市域快车，适合港区与奉化方向的长距离走廊。' }),
+    M({ id: 'qd-b80', maps: ['qd','qd2010'], name: '青岛四方 B 型', short: '青岛 B 型', from: 2010, to: 2040, cap: 250, price: 425, ops: 0.92, max: 6, kmh: 80, look: 'steel', lookX: { band: '#2476ae' }, desc: '参考青岛 3 号线。游戏允许在开局提前采购。' }),
+    M({ id: 'qd-b120', maps: ['qd','qd2010'], name: '青岛机场快线 B 型', short: '青岛机场快线', from: 2020, to: 9999, cap: 260, price: 545, ops: 1.04, max: 6, kmh: 120, look: 'whiteNew', lookX: { band: '#bc2863' }, desc: '参考青岛 8 号线，用于机场和跨湾快线。' }),
+    M({ id: 'qd-s160', maps: ['qd','qd2010'], name: '青岛市域快车 S160', short: '青岛 S160', from: 2030, to: 9999, cap: 220, price: 685, ops: 1.24, max: 8, kmh: 160, look: 'future', lookX: { band: '#168aab' }, desc: '游戏虚构的市域动车组，为长距离跨湾走廊提供高速度。' }),
+    M({ id: 'xa-b80', maps: ['xa'], name: '西安不锈钢 B 型', short: '西安 B 型', from: 2006, to: 2040, cap: 245, price: 405, ops: 0.9, max: 6, kmh: 80, look: 'steel', lookX: { band: '#c83937' }, desc: '参考西安早期六节 B 型。游戏允许在开局提前采购。' }),
+    M({ id: 'xa-b100', maps: ['xa'], name: '西安机场城际 B 型', short: '西安机场城际', from: 2019, to: 9999, cap: 250, price: 490, ops: 0.98, max: 6, kmh: 100, look: 'whiteNew', lookX: { band: '#30a4aa' }, desc: '参考西安机场线的六节车，适合西安北站至咸阳机场。' }),
+    M({ id: 'xa-s160', maps: ['xa'], name: '西咸市域快车 S160', short: '西咸 S160', from: 2030, to: 9999, cap: 225, price: 650, ops: 1.20, max: 8, kmh: 160, look: 'future', lookX: { band: '#824d9c' }, desc: '游戏虚构的市域动车组，用于跨城和机场快线。' }),
+    M({ id: 'gen-regional', name: '160 km/h 市域快线车', short: '市域快线车', from: 2021, to: 9999, cap: 300, price: 680, ops: 1.05, kmh: 160, look: 'whiteNew', desc: '适合大站距的市域快线' }),
+    M({ id: 'tj-jinbin', maps: ['tj','tj2004'], sys:'rapid', name: '津滨轻轨', short: '津滨轻轨', from: 2004, to: 9999, cap: 235, price: 390, ops: 0.95, max: 6, kmh: 80, look: 'steel', lookX: { band: '#2078b5' }, desc: '津滨轻轨接手剧本的初期列车，性能与经费为游戏设定。' }),
+    M({ id: 'tj-dk', maps: ['tj','tj2004'], name: '天津地铁早期电动车（长春客车厂）', short: '早期车', from: 1980, to: 2001, cap: 220, price: 200, ops: 1.02, life: 30, max: 4, kmh: 80, look: 'classicLine', desc: '1984 年旧地铁全线通车时的国产电动车，4 节编组' }),
+    M({ id: 'tj-b', maps: ['tj','tj2004'], name: '天津地铁 B 型车（1 号线）', short: '天津 B 型', from: 2005, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', desc: '2006 年 1 号线通车时的 B 型车，6 节编组' }),
+    M({ id: 'tj-rapid100', maps: ['tj','tj2004'], sys: 'rapid', name: '津滨快线 B 型车（长春客车厂）', short: '津滨快车', from: 2000, to: 2018, cap: 230, price: 380, ops: 1, life: 30, max: 6, kmh: 100, look: 'steel', lookX: { band: '#0f6eb6' }, desc: '津滨轻轨（今 9 号线）一类快线用的 B 型车，最高 100 km/h' }),
+    M({ id: 'tj-rapid120', maps: ['tj','tj2004'], sys: 'rapid', name: '市域快线 B 型车（120 km/h）', short: '市域 120', from: 2010, to: 9999, cap: 230, price: 420, ops: 0.95, max: 8, kmh: 120, look: 'whiteNew', lookX: { band: '#0f6eb6' }, desc: '市域线路用的快速 B 型车，最高 120 km/h' }),
+    M({ id: 'tj-rapid160', maps: ['tj','tj2004'], sys: 'rapid', name: '市域 D 型车（160 km/h）', short: '市域 D 型', from: 2019, to: 9999, cap: 230, price: 480, ops: 0.9, max: 8, kmh: 160, look: 'future', lookX: { band: '#0f6eb6' }, desc: '为京津冀市域快线研制的 D 型车，最高 160 km/h，站距大的线路才开得出速度' }),
     M({ id: 'ld-dlr-p86', maps: ['ld'], sys: 'lrt', name: '码头区轻轨 P86 型（约克）', short: 'P86', from: 1984, to: 1995, cap: 170, price: 240, ops: 1, life: 25, max: 3, kmh: 80, look: 'paint', lookX: { body: '#e21836', band: '#1d1d1b' }, desc: '1987 年通车时的第一批无人驾驶轻轨车，红色车身，单节运行' }),
     M({ id: 'ld-dlr-b90', maps: ['ld'], sys: 'lrt', name: '码头区轻轨 B90 型（BN）', short: 'B90', from: 1991, to: 9999, cap: 180, price: 260, ops: 0.9, max: 3, kmh: 80, look: 'paint', lookX: { body: '#e21836', band: '#1d1d1b' }, desc: '延伸到银行与贝克顿时增购的车，2011 年起三节连挂' }),
     M({ id: 'ld-dlr-b07', maps: ['ld'], sys: 'lrt', name: '码头区轻轨 B2007 型（庞巴迪）', short: 'B2007', from: 2007, to: 9999, cap: 190, price: 280, ops: 0.85, max: 3, kmh: 80, look: 'whiteNew', lookX: { band: '#00a4a7' }, desc: '为奥运与三节编组增购的新车' }),
@@ -150,18 +160,18 @@
     M({ id: 'tk-n1000', maps: ['tk'], name: '东京地铁 1000 系（复古涂装）', short: '新 1000 系', from: 2012, to: 2017, cap: 220, price: 360, ops: 0.86, max: 6, look: 'paint', lookX: { body: '#f2b100', band: '#3a3634' }, desc: '银座线的复古黄色新车' }),
     M({ id: 'tk-13000', maps: ['tk'], name: '东京地铁 13000 系', short: '13000 系', from: 2016, to: 9999, cap: 250, price: 400, ops: 0.84, look: 'paint', desc: '日比谷线的新车' }),
     // 成都：1、2 号线 B 型车，随后开放 A 型车、机场快车与全自动列车。
-    M({ id: 'qd-b', maps: ['qd'], name: '青岛地铁 B 型车（2、3 号线）', short: '青岛 B 型', from: 2014, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', lookX: { band: '#0098d8' }, desc: '2015 年 3 号线通车时的 6 节 B 型车，2 号线也用同类车型' }),
-    M({ id: 'qd-fast', maps: ['qd'], name: '120 km/h 快线列车（11、13 号线）', short: '青岛快线', from: 2017, to: 9999, cap: 250, price: 420, ops: 0.95, max: 4, kmh: 120, look: 'paint', lookX: { band: '#7ac143' }, desc: '通往鳌山卫和西海岸南部的 11、13 号线用的 4 节 B 型车，站距大、速度快' }),
-    M({ id: 'qd-8', maps: ['qd'], name: '8 号线跨海快车', short: '8 号线快车', from: 2019, to: 9999, cap: 260, price: 480, ops: 0.9, max: 6, kmh: 120, look: 'future', lookX: { band: '#e5007f' }, desc: '2020 年从海底穿过胶州湾北部、通往胶东机场的 8 号线用的 6 节 B 型车（车型数据为近似）' }),
-    M({ id: 'cd-b', maps: ['cd'], name: '成都地铁 B 型车（1、2 号线）', short: '成都 B 型', from: 2008, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', lookX: { band: '#2a66c2' }, desc: '2010 年 1 号线通车时的 6 节 B 型车，2 号线也用同一车型' }),
-    M({ id: 'cd-a', maps: ['cd'], name: '成都地铁 A 型车', short: '成都 A 型', from: 2014, to: 9999, cap: 310, price: 400, ops: 0.88, max: 8, look: 'whiteNew', lookX: { band: '#e4007f' }, desc: '3、4、7 号线以后的大运量 A 型车，7 号线环线为 8 节编组' }),
-    M({ id: 'cd-a18', maps: ['cd'], name: '18 号线 A 型快车', short: '18 号线快车', from: 2019, to: 9999, cap: 300, price: 480, ops: 0.9, max: 8, kmh: 120, look: 'paint', lookX: { band: '#00578a' }, desc: '通往天府新区与天府国际机场的 18 号线用的 8 节 A 型车，站距大、速度快' }),
-    M({ id: 'cd-auto', maps: ['cd'], name: '全自动运行列车（9 号线）', short: '9 号线无人驾驶', from: 2019, to: 9999, cap: 310, price: 520, ops: 0.8, max: 8, look: 'future', lookX: { band: '#e0b74b' }, desc: '2020 年 9 号线通车时成都第一批全自动运行的 8 节 A 型车' }),
+    M({ id: 'qd-b', maps: ['qd','qd2010'], name: '青岛地铁 B 型车（2、3 号线）', short: '青岛 B 型', from: 2014, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', lookX: { band: '#0098d8' }, desc: '2015 年 3 号线通车时的 6 节 B 型车，2 号线也用同类车型' }),
+    M({ id: 'qd-fast', maps: ['qd','qd2010'], name: '120 km/h 快线列车（11、13 号线）', short: '青岛快线', from: 2017, to: 9999, cap: 250, price: 420, ops: 0.95, max: 4, kmh: 120, look: 'paint', lookX: { band: '#7ac143' }, desc: '通往鳌山卫和西海岸南部的 11、13 号线用的 4 节 B 型车，站距大、速度快' }),
+    M({ id: 'qd-8', maps: ['qd','qd2010'], name: '8 号线跨海快车', short: '8 号线快车', from: 2019, to: 9999, cap: 260, price: 480, ops: 0.9, max: 6, kmh: 120, look: 'future', lookX: { band: '#e5007f' }, desc: '2020 年从海底穿过胶州湾北部、通往胶东机场的 8 号线用的 6 节 B 型车（车型数据为近似）' }),
+    M({ id: 'cd-b', maps: ['cd','cd2010'], name: '成都地铁 B 型车（1、2 号线）', short: '成都 B 型', from: 2008, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', lookX: { band: '#2a66c2' }, desc: '2010 年 1 号线通车时的 6 节 B 型车，2 号线也用同一车型' }),
+    M({ id: 'cd-a', maps: ['cd','cd2010'], name: '成都地铁 A 型车', short: '成都 A 型', from: 2014, to: 9999, cap: 310, price: 400, ops: 0.88, max: 8, look: 'whiteNew', lookX: { band: '#e4007f' }, desc: '3、4、7 号线以后的大运量 A 型车，7 号线环线为 8 节编组' }),
+    M({ id: 'cd-a18', maps: ['cd','cd2010'], name: '18 号线 A 型快车', short: '18 号线快车', from: 2019, to: 9999, cap: 300, price: 480, ops: 0.9, max: 8, kmh: 120, look: 'paint', lookX: { band: '#00578a' }, desc: '通往天府新区与天府国际机场的 18 号线用的 8 节 A 型车，站距大、速度快' }),
+    M({ id: 'cd-auto', maps: ['cd','cd2010'], name: '全自动运行列车（9 号线）', short: '9 号线无人驾驶', from: 2019, to: 9999, cap: 310, price: 520, ops: 0.8, max: 8, look: 'future', lookX: { band: '#e0b74b' }, desc: '2020 年 9 号线通车时成都第一批全自动运行的 8 节 A 型车' }),
     // 重庆（v3.8，地铁与跨座式单轨）：地铁从 1 号线的 B 型车到 As 型车；跨座式单轨（sys 'mono'，2000 年起可建）有 2 号线引进日立技术的单轨车与 3 号线的国产化单轨车
-    M({ id: 'cq-b', maps: ['cq'], name: '重庆地铁 B 型车（1 号线）', short: '重庆 B 型', from: 2010, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', lookX: { band: '#e4002b' }, desc: '2011 年 1 号线通车时的 6 节 B 型车，6 号线早期也用 B 型车' }),
-    M({ id: 'cq-as', maps: ['cq'], name: '重庆地铁 As 型车', short: '重庆 As 型', from: 2016, to: 9999, cap: 290, price: 420, ops: 0.88, max: 8, kmh: 100, look: 'whiteNew', lookX: { band: '#7a4b9c' }, desc: '5、10 号线以后的 As 型车，车宽 3 m、车身比 A 型短，8 节编组，最高 100 km/h，适合坡大弯多的山城线路' }),
-    M({ id: 'cq-mono2', maps: ['cq'], sys: 'mono', name: '跨座式单轨车（2 号线，日立技术）', short: '2 号线单轨', from: 2000, to: 2018, cap: 150, price: 300, ops: 0.95, life: 30, max: 6, kmh: 75, look: 'paint', lookX: { body: '#e9eef0', band: '#00a651' }, desc: '2005 年 2 号线通车时的跨座式单轨车，长春客车厂引进日立技术制造，橡胶轮跨在轨道梁上行驶，爬坡和过弯能力强、噪声小；起初 4 节编组，后来加长到 6 节' }),
-    M({ id: 'cq-mono3', maps: ['cq'], sys: 'mono', name: '跨座式单轨车（3 号线，国产化）', short: '3 号线单轨', from: 2010, to: 9999, cap: 155, price: 320, ops: 0.9, max: 8, kmh: 75, look: 'whiteNew', lookX: { band: '#0072bc' }, desc: '2011 年 3 号线通车时的国产化单轨车，后来改为 8 节编组；3 号线是世界上运营里程最长的跨座式单轨线路之一' }),
+    M({ id: 'cq-b', maps: ['cq','cq2004'], name: '重庆地铁 B 型车（1 号线）', short: '重庆 B 型', from: 2010, to: 9999, cap: 250, price: 360, ops: 0.92, max: 6, look: 'whiteNew', lookX: { band: '#e4002b' }, desc: '2011 年 1 号线通车时的 6 节 B 型车，6 号线早期也用 B 型车' }),
+    M({ id: 'cq-as', maps: ['cq','cq2004'], name: '重庆地铁 As 型车', short: '重庆 As 型', from: 2016, to: 9999, cap: 290, price: 420, ops: 0.88, max: 8, kmh: 100, look: 'whiteNew', lookX: { band: '#7a4b9c' }, desc: '5、10 号线以后的 As 型车，车宽 3 m、车身比 A 型短，8 节编组，最高 100 km/h，适合坡大弯多的山城线路' }),
+    M({ id: 'cq-mono2', maps: ['cq','cq2004'], sys: 'mono', name: '跨座式单轨车（2 号线，日立技术）', short: '2 号线单轨', from: 2000, to: 2018, cap: 150, price: 300, ops: 0.95, life: 30, max: 6, kmh: 75, look: 'paint', lookX: { body: '#e9eef0', band: '#00a651' }, desc: '2005 年 2 号线通车时的跨座式单轨车，长春客车厂引进日立技术制造，橡胶轮跨在轨道梁上行驶，爬坡和过弯能力强、噪声小；起初 4 节编组，后来加长到 6 节' }),
+    M({ id: 'cq-mono3', maps: ['cq','cq2004'], sys: 'mono', name: '跨座式单轨车（3 号线，国产化）', short: '3 号线单轨', from: 2010, to: 9999, cap: 155, price: 320, ops: 0.9, max: 8, kmh: 75, look: 'whiteNew', lookX: { band: '#0072bc' }, desc: '2011 年 3 号线通车时的国产化单轨车，后来改为 8 节编组；3 号线是世界上运营里程最长的跨座式单轨线路之一' }),
   ];
   // ---------------- 车体型式（v3.6） ----------------
   // 三维列车、应急平面视图与购车侧视图按型式画不同的车体；只是外观，运量、编组、速度、价格与能用的线路仍按车型参数和制式规则。
@@ -264,6 +274,35 @@
     const a = F.available(mapId, y, sys);
     if (need > 80) { const fast = a.find(m => m.kmh >= need && !m.id.startsWith('gen-rapid')) || a.find(m => m.kmh >= need); if (fast) return fast; }
     return a.find(m => !m.fastStock) || F.eraModel(mapId, y, sys);
+  };
+  // 购车排序保存在车队内。同一存档的不同制式各有自己的顺序。
+  function orderKey(sys) {
+    return sys || CFG.systems?.def || 'metro';
+  }
+  F.buyList = function (g, need, sys) {
+    const y = g.clock.y;
+    sys ??= CFG.systems?.def;
+    if (sys && !CM.Metro.sysOpen(sys, y)) return [];
+    const list = F.available(g.mapId, y, sys).filter(m => !(need > 80) || m.kmh >= need);
+    const order = g.fleet?.buyOrder?.[orderKey(sys)];
+    if (!Array.isArray(order) || !order.length) return list;
+    const ranks = new Map(order.map((id, i) => [id, i]));
+    return list.sort((a, b) => (ranks.get(a.id) ?? order.length) - (ranks.get(b.id) ?? order.length));
+  };
+  F.purchaseFor = function (g, rt) {
+    const sys = rt.sys ?? CM.Metro.sysId(g.net.lines[rt.lineId]);
+    return F.buyList(g, rt.kmh, sys)[0];
+  };
+  F.setBuyOrder = function (g, sys, jx, ids) {
+    const fl = g.fleet, key = orderKey(sys);
+    const choices = new Set(F.buyList(g, 0, sys).map(m => m.id));
+    const sorted = [...new Set(ids)].filter(id => choices.has(id));
+    if (!fl.buyOrder || typeof fl.buyOrder !== 'object' || Array.isArray(fl.buyOrder)) fl.buyOrder = {};
+    if (sorted.length) fl.buyOrder[key] = sorted;
+    else delete fl.buyOrder[key];
+    fl.ver++;
+    if (g.draft) g.invalidatePrediction();
+    g.touch();
   };
   F.speedOpen = function (mapId, y, kmh, sys) {
     const S = systemConfig(mapId);
@@ -510,15 +549,19 @@
       const floor = F.floorNeed(rt);
       if (old && rt.cars === old.cars && rt.kmh === old.kmh && rt.sys === old.sys && floor === F.floorNeed(old) && rt.loop === old.loop
         && rt.stIds.length === old.stIds.length && rt.stIds.every(function (id, i) { return id === (merges?.[old.stIds[i]] || old.stIds[i]); })) return;
-      const mdl = F.recommend(g.mapId, y, rt.kmh, rt.sys);
+      const mdl = F.purchaseFor(g, rt);
       for (let d = 0; d < (rt.loop ? 2 : 1); d++) {
         const svc = F.svcId(rt, d), schedules = manual.get(rt.lineId), periods = schedules && schedules[svc];
         if (periods && [0, 1, 2, 3].every(function (p) { return periods[p] === 0; })) continue;
         let short = floor - have[r][d]; if (short <= 0) continue;
         const use = [];
         for (let i = idle.length - 1; i >= 0 && short > 0; i--) if (idle[i].cars <= rt.cars && systemFit(g, idle[i], rt) && !tooSlow(idle[i], rt)) { use.push(idle[i].id); idle.splice(i, 1); short--; }
-        const cars = Math.min(rt.cars, mdl.max), cost = short > 0 ? F.price(g, mdl, cars, y) * short : 0;
-        adds.push({ line: rt.lineId, svc: svc, name: F.svcName(rt, d), use: use, buy: short, model: mdl.id, cars: cars, cost: cost });
+        if (short && !mdl) {
+          ev.conflicts.push({ type: 'fleet', kind: 'line', ref: rt.lineId, msg: rt.label + ' · 本年没有满足要求的车型', how: '请调整线路速度或调入适用的闲车。', fixes: [] });
+          continue;
+        }
+        const cars = Math.min(rt.cars, mdl?.max ?? rt.cars), cost = short > 0 ? F.price(g, mdl, cars, y) * short : 0;
+        adds.push({ line: rt.lineId, svc: svc, name: F.svcName(rt, d), use: use, buy: short, model: mdl?.id, cars: cars, cost: cost });
         total += cost;
       }
     });
@@ -632,17 +675,18 @@
     g.logEvent({ tag: '运营', title: '车辆段分配列车 ' + by.size + ' 列', desc: plan.needs.filter(function (x) { return x.ids.length; }).map(function (x) { return x.name + ' +' + x.ids.length; }).join('、') + '。' });
     changed(g); return by.size;
   };
-  // 分配后还差的列车：按推荐车型配齐（编组取站台允许的最长）
+  // 用同一份线路购车顺序核价。个别交路无车可买，不影响其他交路的自动补车。
   F.fillCost = function (g, plan) {
-    const y = g.clock.y, rows = []; let cost = 0;
+    const rows = [], missing = [];
+    let cost = 0;
     for (const x of plan.needs) {
       if (x.short <= 0) continue;
-      const m = F.available(g.mapId, y, x.rt.sys).find(function (m) { return x.rt.kmh <= 80 || m.kmh >= x.rt.kmh; });
-      if (!m) return { rows: [], cost: 0, unavailable: true };
-      const cars = Math.min(x.maxCars, m.max), c = F.price(g, m, cars, y) * x.short;
-      rows.push({ x: x, m: m, cars: cars, n: x.short, cost: c }); cost += c;
+      const m = F.purchaseFor(g, x.rt);
+      if (!m) { missing.push(x.name); continue; }
+      const cars = Math.min(x.maxCars, m.max), c = F.price(g, m, cars, g.clock.y) * x.short;
+      rows.push({ x, m, cars, n: x.short, cost: c }); cost += c;
     }
-    return { rows: rows, cost: cost };
+    return { rows, cost, missing, unavailable: missing.length > 0 };
   };
   F.confirmAlloc = function (g, plan, fill) {
     if (g.jumping || g.pending) return { error: '正在结算，请稍候' };
@@ -662,8 +706,8 @@
   };
   // 月初先用闲置车，再按缺口比例补车。手动线路已由 allocPlan 排除。
   F.autoBuy = function (g, plan) {
-    const { rows, unavailable } = F.fillCost(g, plan);
-    if (unavailable || !rows.length) return { n: 0, cost: 0, limited: false };
+    const { rows } = F.fillCost(g, plan);
+    if (!rows.length) return { n: 0, cost: 0, limited: false };
     rows.sort(function (a, b) { return b.x.short / Math.max(1, b.x.need) - a.x.short / Math.max(1, a.x.need); });
     const parts = [];
     let n = 0, cost = 0, limited = false;
@@ -1369,6 +1413,51 @@
     draw();
     this.openScreen(h('div', { class: 'card wide' }, this.cardHead('route', 'b-blue', '调入列车 · ' + svcName), h('div', { class: 'note' }, '把车辆段的闲置列车或其他线路富余的列车调到这个交路，立即生效、不收费。'), box), function () { self.closeScreen(); self.rerenderPage(); });
   };
+  function purchaseSettings(ui, g) {
+    const systems = CFG.systems?.list || [null];
+    const body = h('div', { class: 'fo-order' });
+    const draw = function () {
+      body.replaceChildren();
+      for (const sys of systems) {
+        const list = F.buyList(g, 0, sys);
+        if (!list.length) continue;
+        const title = CFG.systems?.[sys]?.name || '地铁';
+        const apply = function (ids) {
+          F.setBuyOrder(g, sys, null, ids);
+          ui.markUnsaved(); ui.scheduleAutosave(); draw();
+          if (CM.I18n) CM.I18n.localize(body);
+        };
+        const custom = g.fleet.buyOrder?.[orderKey(sys)]?.length;
+        body.appendChild(h('div', { class: 'row' }, h('b', { class: 'grow' }, title),
+          h('button', { class: 'btn ghost sm', disabled: !custom, onclick: () => apply([]) }, '恢复默认排序')));
+        for (let i = 0; i < list.length; i++) {
+          const m = list[i];
+          const move = function (to, label, icon) {
+            return h('button', { class: 'btn sm ghost', disabled: to < 0 || to >= list.length || to === i,
+              'aria-label': label + ' · ' + F.shortOf(m), 'data-tip': label, onclick: function () {
+                const ids = list.map(v => v.id);
+                ids.splice(i, 1); ids.splice(to, 0, m.id); apply(ids);
+              } }, icon);
+          };
+          body.appendChild(h('div', { class: 'fo-unit', 'data-model': m.id },
+            h('b', { class: i ? 'muted' : 'good' }, String(i + 1)),
+            h('div', { class: 'grow' }, h('b', null, F.nameOf(m)), h('small', null,
+              m.kmh + ' km/h · ' + m.cap, ' ', '人/节', ' · ', U.fmtMoney(F.price(g, m, 1)), '/节')),
+            h('div', { class: 'row' }, move(0, '置顶', '⇈'), move(i - 1, '上移', '↑'), move(i + 1, '下移', '↓'))));
+        }
+      }
+      if (!body.childElementCount) body.appendChild(h('div', { class: 'note' }, '本年没有满足要求的车型'));
+    };
+    const details = h('details', { class: 'fo-priority', ontoggle: function () {
+      if (!this.isConnected) return;
+      if (ui.opsApp) ui.opsApp.orderOpen = this.open;
+      if (this.open && !body.childElementCount) { draw(); if (CM.I18n) CM.I18n.localize(body); }
+    } }, h('summary', null, '购车优先级'),
+      h('div', { class: 'note' }, '随线配车、智能补车和运营建议都先调入合适的闲车，再按下方顺序购买本线可用的第一款车型。未达速度要求或已停售的车型会跳过。'),
+      body);
+    if (ui.opsApp?.orderOpen) { details.open = true; draw(); }
+    return details;
+  }
   // 车队总览
   UI.prototype.page_fleet = function () {
     const g = this.g(), self = this, fl = g.fleet; if (!fl) return null;
@@ -1402,7 +1491,8 @@
         }, h('i')));
     };
     el.append(setting('autoAlloc', '每月自动分配闲置列车', '月初把车辆段的列车调给缺车的交路。手动调度的线路不参与。', allocOn, false),
-      setting('autoBuy', '缺车时自动购车', '开启智能分配后，按资金购买推荐车型补足缺口。', buyOn, !allocOn));
+      setting('autoBuy', '缺车时自动购车', '开启智能分配后，按购车优先级和可用资金补足缺口。', buyOn, !allocOn));
+    el.appendChild(purchaseSettings(self, g));
     if (!depot.length) el.appendChild(h('div', { class: 'note' }, '没有闲置列车。线路调整后没有归属的列车、从线路调回的列车和买入车辆段的列车停在这里。'));
     const refresh = function () { self.markUnsaved(); self.scheduleAutosave(); self.rerenderPage(); };
     if (depot.length) el.appendChild(h('button', { class: 'btn sm', style: { marginBottom: '6px' }, onclick: function () { self.showLowCapacitySell(refresh); } }, '按运力出售库存列车'));

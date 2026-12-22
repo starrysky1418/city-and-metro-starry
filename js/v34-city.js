@@ -685,6 +685,7 @@
       for (let c = 0; c < N; c++) if (tmp[c] && self.landFrac[c] >= 0.5) { x += c % W + 0.5; y += ((c / W) | 0) + 0.5; n++; }
       return n ? [dl[0], x / n, y / n] : null;
     }).filter(Boolean);
+    for(const label of D.mapLabels||[]) if(!this.districtLabels.some(r=>r[0]===label[0])) this.districtLabels.push(label);
     // 建筑避让栅格：水域、道路、铁路处不放建筑（1 支路，2 干道/铁路，3 水域）
     const BW = W * BS, BH = H * BS;
     this.BS = BS; this.BW = BW; this.BH = BH;
@@ -1358,7 +1359,10 @@
       const c = self.cellAt(p[m], p[m + 1]);
       const rg = c >= 0 ? self.regions[self.region[c]] : D.defaultRegion;
       // roadsAtStart（v2.9）：开局时已经建成的城市，既有道路一开始就在，片区开放只决定能不能建设
-      g.year = rg.scenic || rg.open == null || D.roadsAtStart ? CFG.START.y : Math.max(CFG.START.y, rg.open);
+      g.year = rg.roadStart ?? (rg.scenic || rg.open == null || D.roadsAtStart ? CFG.START.y : Math.max(CFG.START.y, rg.open));
+      if(g.cls<4&&!g.flags)for(const site of D.localRoadStarts||[]){
+        if(U.dist(p[m],p[m+1],site.x,site.y)<=site.radius)g.year=Math.min(g.year,site.year);
+      }
       if (g.cls === 2 && !(g.flags & 3) && !rg.scenic && !rg.park && !rg.hub && !rg.empty && !rg.passOnly && !rg.lockNote) g.grow = true;
     }
     // linkRoadYears（v2.8）：没有名称的快速路匝道跟随相连的晚通车道路，快速路还没修时匝道不先出现（连续匝道逐轮传递）

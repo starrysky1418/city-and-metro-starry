@@ -76,11 +76,12 @@
       g.model.buildZones();
       yield* g.model.buildDemandGen(sync);
       g.net = M.empty();
-      g.mapInit = buildInitialNetwork(g);   // 开局既有地铁（东京 1950 年等），只在新建时生成一次，随存档保存
+      const emptyStart = opts.mode==='challenge' && opts.emptyStart && D.emptyStartFunds>0;
+      g.mapInit = emptyStart ? null : buildInitialNetwork(g);   // 开局既有地铁（东京 1950 年等），只在新建时生成一次，随存档保存
       g.compiled = compileNet(g.net, g);
       g.model.setNetwork(g.compiled);
       lp(0.3, '建立交通模型');
-      g.econ = new CM.Economy(g.mode, g.clock.y, g.clock.m);
+      g.econ = new CM.Economy(g.mode, g.clock.y, g.clock.m, emptyStart ? D.emptyStartFunds : undefined);
       if (CM.Guangfo) CM.Guangfo.seed(g.econ);
       g.model.fare = g.econ.fare; g.model.crossFee = g.econ.cross;
       g.tasks = new CM.Tasks();
@@ -121,6 +122,7 @@
     const net = g.net, city = g.city, desc = [], byName = {};
     for (const L of IN.lines) {
       const lid = M.newLine(net);
+      if (L.sys) net.lines[lid].sys=L.sys;
       if (L.color) net.lines[lid].color = L.color;
       if (L.name) net.lines[lid].name = L.name;
       if (L.model) net.lines[lid].model0 = L.model;   // 开局列车的车型
@@ -433,6 +435,27 @@
         base: res.base, draft: res.draft, roads: res.roads || [], roadsWorse: res.roadsWorse || [], lines: res.lines || [], stations: res.stations || [], lineLF: res.lineLF || [], hot: res.hot || [], induced: res.induced || null, cost: plan.cost || 0, summary: plan.summary || "", ops: CM.Impact ? CM.Impact.opsInputs(this, beforeC, this.compiled) : null };
       this.touch(); this.emit('trafficImpact');
     }, beforeC);
+  };
+  // 工作线程有结果时追加短时间片继续求解，切图、跳月与手势期间交回主帧循环，减少拖放掉帧。
+  Game.prototype.resumeTraffic = function () {
+    const model = this.model, pending = this.pending;
+    if (this._trafficQueued || !model || model.retired || this.jumping || this.settlementError ||
+        CM.R?.interacting || CM.isLoading?.() || (!pending && !model.waitingForWorker)) return;
+    const epoch = model.epoch, prediction = model.predJob;
+    this._trafficQueued = true;
+    setTimeout(() => {
+      this._trafficQueued = false;
+      if (this !== CM.game || model !== this.model || model.retired || epoch !== model.epoch ||
+          pending !== this.pending || prediction !== model.predJob || this.jumping || this.settlementError ||
+          CM.R?.interacting || CM.isLoading?.() || globalThis.document?.hidden) return;
+      if (pending) { this.stepPending(3); return; }
+      if (!model.waitingForWorker || model.solving || model.refreshing) return;
+      try { model.step(2); }
+      catch (error) {
+        if (prediction) { model.cancelPredict(); this.invalidatePrediction(); }
+        else this.pending = this.rebuildSettlementTraffic(model.year);
+      }
+    }, 0);
   };
   Game.prototype.update = function (dt) {
     if (this.settlementError) return;
@@ -785,12 +808,12 @@
     ch.port1.onmessage = function () { const f = fn; fn = null; if (f) f(); };
     return function (f) { fn = f; ch.port2.postMessage(0); };
   })();
-  // 普通月结也用短任务主动让出主线程，无需等下一帧才继续。等待工作线程时由帧循环检查。
-  Game.prototype.stepPending = function () {
+  // 普通月结也用短任务主动让出主线程，无需等下一帧才继续。工作线程完成后可提前继续，帧循环保留超时检查。
+  Game.prototype.stepPending = function (limit = CFG.perf.jumpSliceMs) {
     const pending = this.pending;
     if (!pending || this.model.retired) return;
     const moving = !!CM.R?.interacting;
-    const start = performance.now(), slice = moving ? 3 : CFG.perf.jumpSliceMs;
+    const start = performance.now(), slice = moving ? 3 : limit;
     while (performance.now() - start < slice) {
       let result;
       try { result = pending.next(); }

@@ -23,7 +23,7 @@
     gridUnit: 'km', scaleBar: true,
     keys: {},             // 自定义物理键位
     recentColors: [],      // 最近使用的自定义线路颜色
-    lineTags: false, taskPins: false,
+    lineTags: false, taskPins: false, bgRail: true,
     detail: 'simple',
     seenTips: [],
   };
@@ -107,7 +107,7 @@
       if (CM.Sound && (!k || k === 'trainVol')) CM.Sound.setTrainVolume(cur.trainVol);
       if (CM.Sound && (!k || k === 'ambVol')) CM.Sound.setAmbVolume(cur.ambVol);
       if (CM.R && (!k || k === 'labels' || k === 'agents')) { CM.R.labelsOn = cur.labels !== 'none'; CM.R.mapLabelsOn = cur.labels === 'all'; CM.R.agentsOn = cur.agents; }
-      if (CM.R && (!k || k === 'lineTags')) CM.R.labelImage = null;
+      if (CM.R && (!k || k === 'lineTags' || k === 'bgRail')) { CM.R.labelImage = null; if (k === 'bgRail') CM.R._mLayer = null; }
       if (!k || k === 'lighting') { root.dataset.lighting = cur.lighting === false ? 'off' : 'on';  }
     },
   };

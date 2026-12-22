@@ -382,14 +382,14 @@
       try { CM.Tutorial.tick(dt); } catch (e) { console.error(e); }
       try { tools.tick(dt); } catch (e) { console.error(e); }
     } else return;
-    // 推进或月结时降低地图重绘频率，状态和输入仍走正常的界面循环。
-    const overlay = CM.NetMap && CM.NetMap.isOpen();
+    // 推进、月结或全屏管理窗口（线路图、地铁芯、地铁圈）打开时暂停底图空绘，显著降低 CPU/GPU 占用。
+    const overlay = (CM.NetMap && CM.NetMap.isOpen()) || !!ui.opsApp || !!ui.metroApp;
     const paintInterval = g.jumping ? CFG.perf.jumpRenderMs : g.pending ? CFG.perf.settlementRenderMs : 0;
     const hold = overlay || (paintInterval && t - lastTimePaint < paintInterval);
-    // 静止画面降频（v2.5 性能）：暂停、没有操作、没有待补的地图块和动画时每 6 帧才重绘一次，把 CPU 与 GPU 省下来
+    // 静止画面降频：暂停、没有操作、没有待补的地图块和动画时每 12 帧才重绘一次，把 CPU 与 GPU 省下来
     const still = !hold && isStill(g, t);
     idleN = still ? idleN + 1 : 0;
-    const paint = !hold && (!still || idleN % 6 === 0);
+    const paint = !hold && (!still || idleN % 12 === 0);
     if (paint) { lastTimePaint = t; try { R.render(dt, ui); if (!R.scenePaused && !R.contextLost) recordPaint(t); } catch (e) { R.suspendScene(e); } }
     // 界面与环境音是低优先级任务：镜头移动时约 20 次/秒，其余时间每帧（dt 累计，不丢时间）
     uiDt += dt;

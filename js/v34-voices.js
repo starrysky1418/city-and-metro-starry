@@ -362,7 +362,7 @@
     };
     const rail = h('nav', { class: 'vx-rail' },
       h('div', { class: 'vx-logo' }, h('span', { class: 'vx-mark' }, ic('metro', 20)), h('b', null, '地铁圈')),
-      navs.home, navs.fol, navs.story, navs.route, navs.sat,
+      navs.home, navs.fol, navs.story, navs.route, nav('metro','铁路与轮渡',()=>CM.showRailDirectory(g)), navs.sat,
       // 窄窗口收起右栏时，「探索」切换显示搜索、满意度、热议话题与推荐关注
       h('button', { class: 'vx-nav vx-explore', 'aria-label': '探索', onclick: function () { app.classList.toggle('side-open'); } }, ic('search', 22), h('span', null, '探索')),
       h('span', { class: 'grow' }),
@@ -946,4 +946,26 @@
     const C = CM.Voices.cache, unseen =C && C.g === g && (!this.voSeen || this.voSeen.g !== g || this.voSeen.key !== C.key) ? C.list.filter(function (p) { return p.kind === 'bad'; }).length : 0;
     const dot = b.querySelector('.sd-dot'); dot.textContent = unseen ? String(unseen) : ''; dot.style.display = unseen ? '' : 'none';
   };
+  // Community rail/ferry directory. The navigation and citizen-story views
+  // stay in the native 3D edition so they share its route planner.
+  CM.showRailDirectory = function(g){
+    const year=g.year(), lines=(CM.BgNet.lines()||[]).filter(l=>CM.BgNet.active(l,year));
+    const links=CM.BgNet.links(year,g.compiled,g.city)?.list||[];
+    const dialog=h('dialog',{class:'starry-rail-directory',style:{width:'min(540px,92vw)',maxHeight:'78vh',overflow:'auto',border:'0',borderRadius:'18px',padding:'18px',background:'var(--panel,white)',color:'var(--text,#183544)'}});
+    const row=(title,detail)=>dialog.appendChild(h('div',{style:{padding:'12px 0',borderBottom:'1px solid #8296ab44'}},h('b',null,title),h('div',{style:{marginTop:'4px',lineHeight:'1.6'}},detail)));
+    dialog.appendChild(h('button',{class:'btn sm',style:{float:'right'},onclick:()=>dialog.close()},'关闭'));
+    row('铁路与轮渡',lines.length+' 条运营线路 · '+links.length+' 座地铁接驳站');
+    const city=g.city;
+    if(g.mapId==='gz'){
+      let pop=0,jobs=0;
+      for(let i=0;i<city.pop.length;i++)if(city.regions[city.region[i]]?.juris==='fs'){ pop+=city.pop[i];jobs+=city.jobs[i]; }
+      row('佛山片区','常住人口 '+(pop/10000).toFixed(1)+' 万 · 岗位 '+(jobs/10000).toFixed(1)+' 万');
+    }
+    for(const l of lines)row(l.name,(l.stops||[]).map(s=>s[0]).join(' → '));
+    for(const l of links)row(l.st.name+' → '+l.stop.name,'步行 '+l.m+' 米');
+    dialog.onclose=()=>dialog.remove();
+    document.body.appendChild(dialog);dialog.showModal();
+  };
+
+
 })(window.CM);

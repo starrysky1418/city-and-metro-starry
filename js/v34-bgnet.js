@@ -517,6 +517,66 @@
     drawStops(ctx, R, kind, P, halo, night);
     ctx.restore();
   };
+  // 独立背景铁路叠层：按年份缓存活跃线路与包围盒，渲染时按视口裁剪，避免每帧分配集合和投影屏幕外线段
+  BgNet.clearCache = function () { autoCache = null; };
+  BgNet.drawOverlay = function (ctx, R) {
+    const g = R.game; if (!g) return;
+    const ls = BgNet.lines(); if (!ls || ls.auto) return;
+    const t = g.year(), H = BgNet.hubs(ls), yrKey = Math.floor(t * 12);
+    let ov = H._overlay;
+    if (!ov || ov.yrKey !== yrKey) {
+      const lines = [], hubSet = new Set();
+      for (let i = 0; i < ls.length; i++) {
+        const L = ls[i];
+        if (L.kind !== 'rail' || !BgNet.active(L, t)) continue;
+        const pts = H.lineGeo[i].pts; if (!pts || pts.length < 2) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (let k = 0; k < pts.length; k++) {
+          const px = pts[k][0], py = pts[k][1];
+          if (px < x0) x0 = px; if (px > x1) x1 = px;
+          if (py < y0) y0 = py; if (py > y1) y1 = py;
+        }
+        lines.push({ L: L, pts: pts, bbox: [x0, y0, x1, y1] });
+        for (const hid of H.lineStops[i]) hubSet.add(hid);
+      }
+      const hubs = [];
+      for (const hid of hubSet) hubs.push(H.hubs[hid]);
+      ov = H._overlay = { yrKey: yrKey, lines: lines, hubs: hubs };
+    }
+    const v = R.view, tmp = {}, P = function (x, y) { const p = R.P(x, y, 0, tmp); return [p.x, p.y]; };
+    const night = R.themeName === 'dark', halo = night ? 'rgba(14,20,30,0.72)' : 'rgba(255,255,255,0.82)';
+    const zw = U.clamp(R.z * 0.05, 0.9, 2.2), lineW = Math.min(2.6, 1.55 * zw);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let i = 0; i < ov.lines.length; i++) {
+      const item = ov.lines[i], bb = item.bbox;
+      if (v && (bb[2] < v.x0 - 4 || bb[0] > v.x1 + 4 || bb[3] < v.y0 - 4 || bb[1] > v.y1 + 4)) continue;
+      const pts = item.pts;
+      ctx.globalAlpha = night ? 0.56 : 0.62;
+      ctx.beginPath(); let q = P(pts[0][0], pts[0][1]); ctx.moveTo(q[0], q[1]);
+      for (let k = 1; k < pts.length; k++) { q = P(pts[k][0], pts[k][1]); ctx.lineTo(q[0], q[1]); }
+      ctx.strokeStyle = halo; ctx.lineWidth = lineW + 2.2; ctx.stroke();
+      ctx.strokeStyle = item.L.color || (night ? RAIL_INK_N : RAIL_INK); ctx.lineWidth = lineW; ctx.stroke();
+      ctx.strokeStyle = night ? 'rgba(22,30,42,0.85)' : 'rgba(255,255,255,0.82)'; ctx.lineWidth = Math.max(0.8, lineW * 0.42);
+      ctx.setLineDash([Math.max(3, lineW * 1.6), Math.max(4, lineW * 2.1)]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    const r = Math.min(3.4, 2.1 * zw), showName = R.z >= 14.5;
+    if (showName) { ctx.font = '500 10.5px system-ui, "Microsoft YaHei", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; }
+    for (let i = 0; i < ov.hubs.length; i++) {
+      const h = ov.hubs[i];
+      if (v && (h.x < v.x0 - 2 || h.x > v.x1 + 2 || h.y < v.y0 - 2 || h.y > v.y1 + 2)) continue;
+      const q = P(h.x, h.y);
+      if (q[0] < -20 || q[1] < -20 || q[0] > R.w + 20 || q[1] > R.h + 20) continue;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath(); ctx.rect(q[0] - r, q[1] - r, r * 2, r * 2);
+      ctx.fillStyle = night ? '#1b2533' : '#ffffff'; ctx.fill();
+      ctx.lineWidth = 1.3; ctx.strokeStyle = night ? RAIL_INK_N : RAIL_INK; ctx.stroke();
+      if (showName) {
+        ctx.globalAlpha = 0.78; ctx.lineWidth = 2.6; ctx.strokeStyle = halo; ctx.strokeText(h.name, q[0] + r + 3, q[1]);
+        ctx.fillStyle = night ? '#b7c4d4' : '#4a5568'; ctx.fillText(h.name, q[0] + r + 3, q[1]);
+      }
+    }
+    ctx.restore();
+  };
   // 一条线路按车站切成的各段折线（沿走向）
   BgNet.segPts = function (H, li) {
     const G = H.lineGeo[li], L = BgNet.lines()[li], out = [];

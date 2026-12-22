@@ -130,7 +130,7 @@
     };
     const title = CM.I18n && CM.I18n.get() === 'en' ? h('h1', { class: 'start-title' }, '城市与地铁') : h('h1', { class: 'start-title' }, '城市', h('span', { class: 'yu' }, '与'), '地铁');
     const wrap = h('div', { class: 'start-wrap' },
-      title, h('div', { class: 'starry-edition' }, 'STARRY 社区修改版 · 2.2'), h('div', { html: TITLE_DECO }),
+      title, h('div', { class: 'starry-edition' }, 'STARRY 社区修改版 · 2.2.1'), h('div', { html: TITLE_DECO }),
       h('div', { class: 'start-menu' },
         saveNote(),
         btn('play', '开始游戏', function () { self.showMapSelect(null, 'fwd'); }, { primary: true, sub: '选择地图（2D / 3D 同局切换）' }),
@@ -143,7 +143,7 @@
         h('a', { href: 'https://city-and-metro.pages.dev', target: '_blank', rel: 'noopener noreferrer' }, '原版网址'), ' · ',
         h('a', { href: 'https://b23.tv/H18TUXD', target: '_blank', rel: 'noopener noreferrer' }, '原作者视频'), ' · ',
         h('a', { href: 'LICENSE.txt', target: '_blank', rel: 'noopener' }, '© 2026 VinsonFung · 仅限非商业使用'), h('br'),
-        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.2 / 引擎 v' + CFG.GAME_VERSION));
+        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.2.1 / 引擎 v' + CFG.GAME_VERSION));
     // 右上角：公告、社区 B站视频入口与深浅主题切换。
     const news = h('button', { class: 'corner-btn' + (newsSeen() ? '' : ' dot'), 'data-tip': '更新公告', 'aria-label': '更新公告', onclick: function () { self.showNews(function () { self.showStart(); }); } }, ic('megaphone'));
     const bili = h('a', { class: 'corner-btn', href: 'https://www.bilibili.com/video/BV1dnWU6xECS/', target: '_blank', rel: 'noopener noreferrer', 'data-tip': '社区版 B站视频', 'aria-label': '社区版 B站视频' }, ic('bilibili'));
@@ -156,7 +156,7 @@
   // ======================== 选择地图 ========================
   UI.prototype.showMapSelect = function (selId, tr) {
     const self = this, all = [], added = new Set();
-    const variants = { cd: ['cd', 'cd2010'], sg: ['sg', 'sg1985'], ny: ['ny', 'ny1990'] };
+    const variants = { cd: ['cd', 'cd2010'], sg: ['sg', 'sg1985'], ny: ['ny', 'ny1990'], tj:['tj','tj2004'], cq:['cq','cq2004'], qd:['qd','qd2010'] };
     const cardOf = function (id) { return Object.keys(variants).find(function (k) { return variants[k].includes(id); }) || id; };
     const scenariosOf = function (id) { return (variants[cardOf(id)] || [id]).filter(function (k) { return CM.MAPS[k]; }); };
     const linked = id => CM.MAPS[id].data.cityLink?.map;
@@ -243,12 +243,12 @@
       // 自由建造选项（v2.2）：起始年份（默认开局年份至史料截止年份，逐年可选）与解锁全图；按地图记住本次选择
     const fo = freeOpts[sel] || (freeOpts[sel] = { year: y0, unlock: false, noTasks: false });
       let poster = null;
-      const start = function (mode) {
+      const start = function (mode,emptyStart) {
         snd('build');
         const free = mode === 'free', yr = free ? fo.year : y0, r = poster && poster.getBoundingClientRect();
         self.stageBg(CM.mapThumb(sel, theme), r && r.width > 40 ? r : null);   // 地图画面放大成载入背景
         if (mp.tutorial) CM.newGame({ map: sel, mode: 'free', tutorial: true, name: '新手教程 · ' + mp.data.city });
-        else CM.newGame({ map: sel, mode: mode, name: (free ? '自由建造' : '经营挑战') + ' · ' + mp.data.city + ' ' + yr, startYear: free && yr > y0 ? yr : null, unlockAll: free && fo.unlock, noTasks: free && fo.noTasks });
+        else CM.newGame({ map: sel, mode: mode, name: (free ? '自由建造' : '经营挑战') + ' · ' + mp.data.city + ' ' + yr, startYear: free && yr > y0 ? yr : null, unlockAll: free && fo.unlock, noTasks: free && fo.noTasks, emptyStart:!!emptyStart });
       };
       // 自由建造选项置于顶层，避免被选图面板和手机上的滚动容器裁切。
       const freeParts = function () {
@@ -301,8 +301,8 @@
         show();
         return h('div', { class: 'free-wrap' }, btn, pop);
       };
-      const modeBtn = function (mode, icon, badge, title, desc, primary) {
-        return h('button', { class: 'map-mode' + (primary ? ' primary' : ''), onclick: function () { start(mode); } },
+      const modeBtn = function (mode, icon, badge, title, desc, primary, emptyStart) {
+        return h('button', { class: 'map-mode' + (primary ? ' primary' : ''), onclick: function () { start(mode,emptyStart); } },
           h('span', { class: 'badge ' + badge }, ic(icon)), h('span', { class: 'grow' }, h('b', null, title), h('small', null, desc)), ic('chev', 16));
       };
       // 地图画面：标题、标语、难度与标签；底部一行要点（范围、起始、人口、货币；真实城市另列开局 GDP，估算）
@@ -345,8 +345,9 @@
       const acts = h('div', { class: 'ms2-acts' });
       if (mp.tutorial) acts.appendChild(modeBtn('free', 'play', 'b-teal', '开始教程', '主线 15 步、约 15 分钟：规划、管理与经营（不限资金）', true));
       else {
-        const ch = modeBtn('challenge', 'trophy', 'b-gold', '经营挑战', '初始资金 ' + U.fmtMoney(mp.cfg.economy.startFunds, undefined, mp.cfg.money), true);
+        const ch = modeBtn('challenge', 'trophy', 'b-gold', mp.data.initialStartTitle||'经营挑战', '初始资金 ' + U.fmtMoney(mp.cfg.economy.startFunds, undefined, mp.cfg.money), true);
         ch.dataset.tip = '新游戏 · 拨款随城市经济变化'; acts.appendChild(ch);
+        if(mp.data.emptyStartFunds)acts.appendChild(modeBtn('challenge','build','b-blue','从零建设','初始资金 '+U.fmtMoney(mp.data.emptyStartFunds,undefined,mp.cfg.money),false,true));
         acts.appendChild(freeParts());
       }
       acts.appendChild(h('button', { class: 'map-mode sub', disabled: latest ? null : true, 'data-tip': latest ? latest.name + ' · ' + fmtDate(latest) : null, onclick: function () { if (latest) self.loadSlot(latest.slotId); } },

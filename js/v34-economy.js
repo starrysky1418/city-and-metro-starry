@@ -18,9 +18,9 @@
   Economy.BUILD_KINDS = BUILD_KINDS;
   Economy.MONEY_EPS = MONEY_EPS;
 
-  function Economy(mode, y, m) {
+  function Economy(mode, y, m, funds) {
     this.mode = mode;
-    this.funds = mode === 'free' ? 0 : CFG.economy.startFunds;   // 一般资金（拨款、票款等；运营、利息与还本只能从这里支付）
+    this.funds = mode === 'free' ? 0 : (funds ?? CFG.economy.startFunds);   // 一般资金（拨款、票款等；运营、利息与还本只能从这里支付）
     this.capex = 0;            // 建设专项资金：债券募集，只能用于地铁建设及改扩建
     this.bonds = [];           // 已发行的债券
     this.bondIssued = {};      // 每年已发行额 { 年份: { local, ct } }
@@ -876,6 +876,77 @@
     C.stations.forEach(function (s, i) { if (C.serviced[i]) { const v = U.dist(s.x, s.y, x, y); if (v < d) d = v; } });
     return d;
   };
+  // Starry: dynamic facility contracts only. Snapshot actual operated routes, once per service.
+  Tasks.facService = function (g, f, basis) {
+    const m = g.model, net = m.net, C = net && net.C;
+    if (!C || !m.trafficReady()) return null;
+    const day = basis === 'we' ? 'we' : 'wd', periods = m.ctxs[day]?.per;
+    if (!periods?.length) return null;
+    const sd = day === 'we' ? m.stDailyWe : m.stDailyWk;
+    const lines = new Set(), routes = new Set(), stations = [];
+    let crowd = 0, worst = null;
+    if (!f.ext) C.stations.forEach((s, i) => {
+      if (!C.serviced[i] || U.dist(s.x,s.y,f.x,f.y)*CFG.CELL_M > 800) return;
+      for (const r of C.stationRoutes[i]) {
+        if (!periods.some(p => p && p.freq[r] > 0)) continue;
+        routes.add(r); lines.add(C.routes[r].lineId);
+        if (!stations.includes(s.id)) stations.push(s.id);
+      }
+      if (sd && stations.includes(s.id)) {
+        const ratio = CM.Model.stRatio(sd,i,C);
+        if (ratio > crowd) { crowd = ratio; worst = s.id; }
+      }
+    });
+    let cap = 0;
+    for (const p of periods) if (p) {
+      let sum = 0;
+      for (const r of routes) sum += CM.Model.dirFreq(p,net,r,0)*m.capOf(r,net);
+      cap = Math.max(cap,sum);
+    }
+    return { lines: [...lines], stations, cap, crowd, worst };
+  };
+  Tasks.initService = function (t,g) {
+    if (t.service || t.kind !== 'dyn' || t.type !== 'facShare' || t.coolKey !== 'fac:'+t.fac || t.cityId) return;
+    const f = CM.Fac.byId(t.fac);
+    if (!f || !Number.isFinite(t.start)) return;
+    const base = Tasks.facService(g,f,t.basis);
+    if (!base) return;
+    const bg = CM.Eras?.bg(g.clock.y);
+    const delta = bg && bg.share >= 0.45 ? 0.02 : 0.03;
+    t.target = Math.min(t.target, Math.ceil((t.start+delta)*10000-1e-8)/10000);
+    t.service = base;
+    t.months = 60;
+    const due = U.ymIndex(...t.issuedAt)+60;
+    if (U.ymIndex(...t.deadline)<due) t.deadline = [Math.floor(due/12),due%12+1];
+    const paths = ['地铁占比达到 '+(t.target*100).toFixed(2)+'%'];
+    if (!f.ext) paths.push('800 米内净增运营线路');
+    if (base.cap>0) paths.push('附近高峰运力提高 25%');
+    if (base.crowd>=1) paths.push('保留原拥挤站和运力，最高车站负荷降低 15 个百分点');
+    t.desc = (t.basis==='we'?'周末':t.basis==='wd'?'工作日':'周平均客流，工作日运力')+'，任选一项完成。'+paths.join('；')+'。票价低于原水平 95% 时不计。';
+    if (g.econ.mode==='challenge' && t.reward>0) {
+      const advance = Math.floor(t.reward*0.3);
+      if (advance>0) {
+        t.advance = advance; t.reward -= advance;
+        g.econ.income('reward',advance,g.econ.cityAccounts ? CM.Guangfo.taskCity(g,t) : null);
+        g.econ.log('reward',advance,'gen','设施任务预拨：'+t.title,g.clock);
+        t.desc += ' 已预拨 '+U.fmtMoney(advance)+'，完成后领取余款。';
+      }
+    }
+  };
+  Tasks.serviceResult = function(t,g,f,share,cheap) {
+    const b=t.service, now=Tasks.facService(g,f,t.basis);
+    if (!now) return {ok:false,value:0,text:'客流计算中'};
+    const added=now.lines.length>b.lines.length;
+    const ratio=b.cap>0 ? now.cap/b.cap : 0;
+    const relief=b.crowd>=1 && now.stations.includes(b.worst) && ratio>=1 ? b.crowd-now.crowd : 0;
+    const met=share>=t.target || added || ratio>=1.25 || relief>=0.15-1e-9;
+    const parts=['地铁占比 '+(share*100).toFixed(2)+'% / '+(t.target*100).toFixed(2)+'%'];
+    if (!f.ext) parts.push('运营线路 '+now.lines.length+' / '+(b.lines.length+1));
+    if (b.cap>0) parts.push('运力 '+Math.round(ratio*100)+'% / 125%');
+    if (b.crowd>=1) parts.push('最高负荷 '+Math.round(now.crowd*100)+'% / ≤'+Math.round((b.crowd-.15)*100)+'%');
+    return {ok:met&&!cheap,met,cheap,fare0:t.fare0,value:met?1:U.clamp(Math.max((share-t.start)/Math.max(.0001,t.target-t.start),(ratio-1)*4,relief/.15),0,1),
+      text:parts.join(' · ')+(cheap?'（票价过低，本月不计）':'')};
+  };
   Tasks.facShareOf = function (model, f, basis) {
     const s = model.facStats(f.id, basis); if (!s) return null;
     const vol = f.T.hub ? s.inn + s.out : s.inn, m = f.T.hub ? s.innM + s.outM : s.innM;
@@ -1096,6 +1167,7 @@
       const r = Tasks.facShareOf(model, f, t.basis);
       if (!r) return { ok: false, value: 0, text: '客流计算中' };
       const cheap = Tasks.fareCheap(t, g);
+      if (t.service) return Tasks.serviceResult(t,g,f,r.share,cheap);
       return { ok: r.share >= t.target && !cheap, cheap: cheap, met: r.share >= t.target, fare0: t.fare0, value: U.clamp(r.share / t.target, 0, 1), text: (t.kind ? f.name + ' ' : '') + (t.basis === 'we' ? '周末' : (t.basis === 'wd' ? '工作日' : '周平均')) + '乘地铁' + (f.T.hub ? '接驳' : '到访') + '比例 ' + U.fmtPct(r.share, 0) + ' / 目标 ' + U.fmtPct(t.target, 0) + (cheap ? '（票价低于任务发布时，本月不计）' : '') };
     }
     if (t.type === 'recovery') {
@@ -1173,7 +1245,7 @@
   // 各城市的方案在 taskplans.js，按任务编号套用；已经发布的旧任务（含旧存档）保持原样
   Tasks.PART_KIND = { net: '网络形态', reach: '覆盖范围', ops: '运营结果', fin: '成本收益', dev: '发展效果' };
   Tasks.PARTIAL = 0.6;   // 部分完成的奖励比例；满奖励是原任务的 1.5 倍，只完成主体也比原来只差一点
-  const TRAFFIC_PART = { ridership: 1, facShare: 1, share: 1, lineRiders: 1, lineLoad: 1, netLoad: 1, regionShare: 1, regionCommute: 1, xferShare: 1, todNet: 1, regionPull: 1, lineCrowd: 1, lineEff: 1, zoneCong: 1, stationCrowd: 1 };
+  const TRAFFIC_PART = { ridership: 1, facShare: 1, share: 1, lineRiders: 1, lineLoad: 1, netLoad: 1, regionShare: 1, bayCommute: 1, regionCommute: 1, xferShare: 1, todNet: 1, regionPull: 1, lineCrowd: 1, lineEff: 1, zoneCong: 1, stationCrowd: 1 };
   Tasks.trafficCombo = function (t) { return t.type === 'combo' && t.parts.some(function (p) { return TRAFFIC_PART[p.type]; }); };
   // 地名 → 位置：任务自己的锚点、地名表、其他任务的同名锚点
   Tasks.placeOf = function (name, own) {
@@ -1277,6 +1349,10 @@
       const w = zoneWeights(g, p.regions); let a = 0, b = 0;
       for (let z = 0; z < model.Z; z++) { a += fd.metro[z] * w[z]; b += fd.trips[z] * w[z]; }
       return b > 0 ? a / b : 0;
+    }
+    if (p.type === 'bayCommute') {
+      const d = model.dailyWk, k = p.corridor * 5;
+      return d?.['bay' + k] > 0 ? d['bay' + (k + 1)] / d['bay' + k] : null;
     }
     if (p.type === 'regionCommute') {
       const P = model.resultsFor('wd').per[0], w = zoneWeights(g, p.regions); let a = 0, b = 0;
@@ -1529,6 +1605,7 @@
         if (v == null || t.target == null) return { ok: false, value: 0, text: '客流计算中' };
         return { ok: v >= t.target, value: t.base0 != null ? U.clamp((v - t.base0) / Math.max(0.001, t.target - t.base0), 0, 1) : v / t.target, text: t.areaName + '居民出行乘地铁 ' + pct(v, 1) + ' / 目标 ' + pct(t.target, 1) + (t.base0 != null ? '（发布时 ' + pct(t.base0, 1) + '）' : '') };
       }
+      case 'bayCommute':
       case 'regionCommute': {   // 住在片区的人平均通勤时间（工作日早高峰，门到门）
         const v = Tasks.partValue(t, g);
         if (v == null || t.target == null) return { ok: false, value: 0, text: '客流计算中' };
@@ -1669,6 +1746,7 @@
   };
   Tasks.prototype.reviewValue=function(t,g){
     if(t.type==='ridership'){const d=g.model.dailyFor(Tasks.basisOf(t));return d?d.metro:null;}
+    if(t.service && this.evaluate(t,g).met) return t.target;
     if(t.type==='facShare'){const f=CM.Fac.byId(t.fac),r=f&&Tasks.facShareOf(g.model,f,t.basis);return r?r.share:null;}
     if(t.type==='stationCrowd'){const i=g.compiled.sIndex.get(t.station),s=g.model.stDailyWk;return i===undefined||!s||!stationPeakRunning(g,i)?null:CM.Model.stRatio(s,i,g.compiled);}
     if(t.type==='zoneCong'){
@@ -1937,7 +2015,7 @@
     const eligible = a => !planWait.has(a) && !full(a) && local(a, t => t.kind === 'dyn').length < 2;
     if (!D.noDynTasks && ym >= this.nextDyn && (g.econ.cityAccounts ? CM.Guangfo.ids.some(eligible) : eligible(null))) {
       const t = this.generate(g, c => eligible(account(c)));
-      if (t) { this.active.push(t); out.push({ type: 'issued', task: t }); }
+      if (t) { Tasks.initService(t,g); this.active.push(t); out.push({ type: 'issued', task: t }); }
       this.nextDyn = ym + 6;
     }
     // 可选挑战与城市策略难题（v2.3）：只提出，由玩家决定是否接受
@@ -1974,6 +2052,7 @@
           out.push({ type: 'withdrawn', task: t }); continue;
         }
       }
+      Tasks.initService(t,g);
       Tasks.prepare(t,g);   // 发布时交通结果还没好的相对目标，在这里补记基准
       const comboTraffic=Tasks.trafficCombo(t);
       if(comboTraffic&&!g.model.trafficReady()){
@@ -2220,13 +2299,11 @@
             anchors: [{ name: f.name, x: f.x, y: f.y, r: +r.toFixed(2) }, { name: s.name, x: s.x, y: s.y, r: 1.2 }], months: 36, reward: 35000 * ci });
         }
       } else if (best) {
-        // 目标（v2.4 平衡）：比现在高 6 个百分点，并争取达到「全市分担率 + 5 个百分点」（上限 16%）；离线网 2 km 以上的只要求高 5 个百分点
-        const cs = (model.daily && model.daily.metroShare) || 0;
-        const f = best.f, raw = best.dNet > 8 ? best.r.share + 0.05 : Math.max(best.r.share + 0.06, Math.min(0.16, cs + 0.05)), target = Math.round((best.r.share + (raw - best.r.share) * ease) * 100) / 100;
+        const f = best.f, target = best.r.share + 0.03;
         const what = f.T.hub ? '接驳出行' : '到访出行';
         cands.push({ type: 'facShare', coolKey: 'fac:' + f.id, fac: f.id, spot: f.ext ? undefined : { x: f.x, y: f.y }, basis: best.basis, start: best.r.share, target: target, fare0: Tasks.fareLevel(g.econ.fare), title: '地铁服务「' + f.name + '」',
           desc: f.name + '每天约 ' + U.fmtPeople(best.r.vol) + ' 人次' + what + '，乘地铁只有 ' + U.fmtPct(best.r.share, 0) + '，目标 ' + U.fmtPct(target, 0) + '（降价月份不计）。',
-          months: 30, reward: 65000 * ci });
+          months: 60, reward: 65000 * ci });
       }
     }
     // 本城专属动态任务（D.dynTasks）：在年份窗口内各发布一次，已满足的不发布
@@ -2251,7 +2328,7 @@
     delete c.w;
     if (c.cityId) self.issued['dyn:' + c.cityId] = 1;
     if (c.type === 'stationCrowd') cool.crowd = ym + 36;
-    const t = Object.assign({ id: 'd' + (this.seq++), kind: 'dyn', status: 'active', issuedAt: [y, m], deadline: dl(Math.max(Tasks.PACE.dynMin, Math.round((c.months || 24) * Tasks.PACE.dynScale))), streak: 0 }, c);
+    const t = Object.assign({ id: 'd' + (this.seq++), kind: 'dyn', status: 'active', issuedAt: [y, m], deadline: dl(c.type === "facShare" && !c.cityId ? 60 : Math.max(Tasks.PACE.dynMin, Math.round((c.months || 24) * Tasks.PACE.dynScale))), streak: 0 }, c);
     return Tasks.prepare(t, g, true);
   };
 

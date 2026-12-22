@@ -118,6 +118,16 @@
       x = dlt(B.car, Dr.car, 0, '', false); g1.appendChild(this.stat('非地铁出行（人次/日）', U.fmtPeople(Dr.car), (Dr.car<=B.car?'减少 ':'增加 ')+U.fmtPeople(Math.abs(B.car-Dr.car))+' 人次', x[1]));
       x = dlt(B.fare, Dr.fare, 0, '', true); g1.appendChild(this.stat('票务收入（日）', U.fmtMoney(Dr.fare / 10000), U.fmtSigned(U.cur(Dr.fare - B.fare) / 10000, 1, ' ' + CFG.money.wan), x[1]));
       wrap.appendChild(g1);
+      if (CM.DATA.bay) {
+        const bay = h('div', { class: 'note' }, h('b', null, '胶州湾跨湾通勤'));
+        const minutes = (s, k) => s['bay' + k] > 0 ? U.fmtNum(s['bay' + (k + 1)] / s['bay' + k], 1) + ' 分钟' : '—';
+        const share = (k, n) => Dr['bay' + k] > 0 ? Math.round(100 * Dr['bay' + (k + n)] / Dr['bay' + k]) + '%' : '—';
+        for (const [name, k] of [['南线 · 青岛老城—黄岛', 0], ['北线 · 李沧—红岛', 5]]) {
+          bay.appendChild(h('div', null, name + ' · ' + minutes(B, k) + ' → ' + minutes(Dr, k) +
+            ' · 地铁 ' + share(k, 2) + ' / 轮渡 ' + share(k, 3) + ' / 其他 ' + share(k, 4)));
+        }
+        wrap.appendChild(bay);
+      }
       // 预测解读（v2.3）：与建成后的建设效果报告同一套归因
       if (res.stations) wrap.appendChild(this.sec('pr-why', '预计会怎样，为什么', '', function () {
         return CM.Impact.view(self, res, { pred: true, noKpi: true, ops: CM.Impact.opsInputs(g, g.compiled, g.draftCompiled()) });
@@ -574,11 +584,10 @@
       for (const f of M.PF_LIST) fc.appendChild(h('button', { class: pf === f ? 'on' : '', 'data-tip': tipOf[f], onclick: function () { const c = latest(); if (c && M.platForm(c) !== f) g.edit(function (n) { const t = n.stations[id]; if (f !== M.defPf(t.type)) t.pf = f; else delete t.pf; }); } }, M.pfName[f], opf === f && pf !== f ? h('small', null, '（已建）') : null));
       b.appendChild(h('div', { class: 'field' }, h('label', null, s.xp ? '其余线路站台形式' : '站台形式'), fc, h('div', { class: 'tiny muted' }, tipOf[pf] + (official && opf !== pf ? '。改造已建站台另付费用。' : '')))); }
     if (lines.length > 1 && !s.portal) {
-      const tiers = (g.draft ? g.draftCompiled() : g.compiled).tiers;
-      const choices = h('div', { class: 'plat-levels' });
+      const choices = h('div', { class: 'plat-levels pair-options' });
       const pick = function (pair) {
-        const r = g.edit(n => M.setShared(n, id, pair));
-        if (r && r.error) self.toast(r.error, 'bad');
+        const result = g.edit(n => M.setShared(n, id, pair));
+        if (result?.error) self.toast(result.error, 'bad');
       };
       const option = function (pair, active, label) {
         choices.appendChild(h('button', {
@@ -587,21 +596,35 @@
         }, label));
       };
       option(null, !s.xp, '独立站台');
-      let n = 0;
-      for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
-        const a = lines[i], b = lines[j];
-        if (!M.pairAllowed(net, s, a.id, b.id, tiers)) continue;
-        n++;
-        option([a.id, b.id], !!s.xp && s.xp.includes(a.id) && s.xp.includes(b.id),
-          h('span', { class: 'row' }, h('span', { class: 'dot', style: { background: AX.line(a) } }), a.name, ' ⇄ ',
-            h('span', { class: 'dot', style: { background: AX.line(b) } }), b.name));
-      }
-      const help = n ? '选择两条线，共用两座岛台。第二条线对齐第一条线，同向列车在同一座岛台两侧停靠。'
-        : '两线需同层、同制式、近似平行且站台相距不超过 30 m。';
+      const blocked = [];
+      M.withSegIndex([net], function () {
+        for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+          let a = lines[i], b = lines[j];
+          const active = s.xp?.includes(a.id) && s.xp.includes(b.id);
+          if (active && s.xp[0] === b.id) [a, b] = [b, a];
+          const reason = M.sharedIssue(net, s, a.id, b.id);
+          const label = h('span', { class: 'row' },
+            h('span', { class: 'dot', style: { background: AX.line(a) } }), h('span', null, a.name), ' ⇄ ',
+            h('span', { class: 'dot', style: { background: AX.line(b) } }), h('span', null, b.name));
+          if (!reason) option([a.id, b.id], !!active, label);
+          else {
+            const x = M.platformDir(net, id, a.id), y = M.platformDir(net, id, b.id);
+            const angle = Math.acos(Math.min(1, Math.abs(Math.cos(x - y)))) * 180 / Math.PI;
+            const gap = M.platSepM(s, a.id, b.id);
+            blocked.push(h('div', { class: 'pair-issue tiny muted' }, label,
+              h('div', null, U.fmtNum(angle, 1) + '° · ' + U.fmtNum(gap, 1) + ' m · ', reason)));
+          }
+        }
+      });
+      const hasPair = choices.childElementCount > 1;
+      const issues = blocked.length ? h('details', { class: 'pair-details', open: !hasPair },
+        h('summary', { class: 'small' }, '暂不可配对的线路', ' (' + blocked.length + ')'), blocked) : null;
       b.appendChild(h('div', { class: 'field' }, h('label', null, '双岛同台换乘'), choices,
-        h('div', { class: 'tiny muted' }, help),
-        n ? h('div', { class: 'tiny muted' }, '配对线路换乘时间减半，站内换乘能力提高 20%。移动或旋转其中一座站台可解除配对。') : null,
-        n && official ? h('div', { class: 'tiny muted' }, '改建费用见草案明细。') : null));
+        h('div', { class: 'tiny muted' }, hasPair
+          ? '第一条线走外轨，第二条线对齐后走内轨。同向列车停在同一座岛台两侧。'
+          : '同层、同制式的两条线路，站台夹角不超过 15°，间距不超过 30 m。'),
+        hasPair ? h('div', { class: 'tiny muted' }, '配对线路换乘时间减半，站内换乘能力提高 20%。移动或旋转其中一座站台可解除配对。') : null,
+        hasPair && official ? h('div', { class: 'tiny muted' }, '改建费用见草案明细。') : null, issues));
     }
     const tc = h('div', { class: 'seg-ctl' });
     for (const t of ['underground', 'surface', 'elevated']) tc.appendChild(h('button', { class: s.type === t ? 'on' : '', onclick: function () { const c = latest(); if (c && c.type !== t) g.edit(function (n) { n.stations[id].type = t; M.normalizeLevels(n); }); } }, CFG.metro.typeName[t], official && official.type === t && s.type !== t ? h('small', null, '（已建）') : null));
@@ -1277,6 +1300,156 @@
   };
 
   // ======================== 页面：道路 / 片区 ========================
+  // 流向是片区到片区的示意，经过选中的真实路段。投影和游戏地图共用，暂停时仍能看到行车方向。
+  const roadColors = ['#087fc4', '#e3671b'];
+  function drawRoadFlow(ctx, R, flow) {
+    const { link, pairs, animate } = flow;
+    const pts = link.pts.map(p => R.P(p[0], p[1], 0));
+    const clock = animate ? performance.now() / 1000 : 0;
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.setLineDash([]);
+    const stroke = (color, width) => {
+      ctx.lineWidth = width + 2.6; ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.stroke();
+      ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke();
+    };
+    const circle = (p, r) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); };
+    const end = pts.length - 1;
+    const axis = Math.atan2(pts[end].y - pts[0].y, pts[end].x - pts[0].x);
+    const arrow = (p, color) => {
+      const c = Math.cos(p.a), s = Math.sin(p.a);
+      ctx.beginPath();
+      ctx.moveTo(p.x - 4 * c + 3.5 * s, p.y - 4 * s - 3.5 * c);
+      ctx.lineTo(p.x + 1.5 * c, p.y + 1.5 * s);
+      ctx.lineTo(p.x - 4 * c - 3.5 * s, p.y - 4 * s + 3.5 * c);
+      stroke(color, 2.6);
+    };
+    for (const pair of pairs) {
+      const color = roadColors[pair.dir], sign = pair.dir ? -1 : 1;
+      const start = R.P(pair.from.x, pair.from.y, 0), dest = R.P(pair.to.x, pair.to.y, 0);
+      const track = pts.map(p => [p.x - sign * Math.sin(axis) * 3, p.y + sign * Math.cos(axis) * 3]);
+      if (pair.dir) track.reverse();
+      const path = [[start.x, start.y]];
+      const curve = (x, y) => {
+        const [x0, y0] = path[path.length - 1], dx = x - x0, dy = y - y0;
+        const k = Math.min(.55, 108 / (Math.hypot(dx, dy) || 1));
+        for (let i = 1; i <= 16; i++) {
+          const t = i / 16, bend = k * t * (1 - t);
+          path.push([x0 + dx * t - dy * bend, y0 + dy * t + dx * bend]);
+        }
+      };
+      curve(track[0][0], track[0][1]);
+      for (let j = 1; j < track.length; j++) path.push(track[j]);
+      curve(dest.x, dest.y);
+      const cum = U.cumLen(path), length = cum[cum.length - 1];
+      if (!Number.isFinite(length) || length < 1) continue;
+      ctx.globalAlpha = pair.rank ? .60 : .96;
+      ctx.beginPath();
+      for (const [x, y] of path) ctx.lineTo(x, y);
+      stroke(color, pair.rank ? 2.2 : 3.6);
+      const n = U.clamp(Math.round(length / 68), 1, 18);
+      const phase = animate ? (clock * .83) % 1 : .5;
+      for (let j = 0; j < n; j++) {
+        const dist = 9 + Math.max(0, length - 18) * ((j + phase) / n);
+        if (length > 22) arrow(U.posAt(path, cum, dist), color);
+      }
+      if (animate) {
+        ctx.globalAlpha *= 1 - phase;
+        circle(start, 6 + phase * 9); ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      circle(start, 5); ctx.fillStyle = '#fff'; ctx.fill(); stroke(color, 2.8);
+      const tail = U.posAt(path, cum, Math.max(0, length - 10)), a = Math.atan2(dest.y - tail.y, dest.x - tail.x);
+      ctx.save(); ctx.translate(dest.x, dest.y); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(-12, -6.5); ctx.lineTo(-9, 0); ctx.lineTo(-12, 6.5); ctx.closePath();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.beginPath(); for (const p of pts) ctx.lineTo(p.x, p.y);
+    stroke('#203247', 2.1);
+    ctx.restore();
+  }
+  function roadDirections(ui, g, link) {
+    const model = g.model, road = model.road, page = ui.stack[ui.stack.length - 1];
+    const box = h('div', { class: 'road-flows' }), status = h('span', { class: 'tiny muted' });
+    const switches = h('div', { class: 'seg-ctl sm' });
+    const locate = h('button', { class: 'btn sm ghost', 'aria-label': '查看完整流向', 'data-tip': '查看完整流向', onclick: focus }, CM.icon('locate', 16));
+    let last, iteration, task = 0, rows = null;
+    const active = () => ui.stack[ui.stack.length - 1] === page && box.isConnected && g.model === model && model.road === road;
+    function focus() {
+      if (!active() || !ui.roadFlow?.pairs.length) return;
+      const R = ui.R, vp = ui.mapViewport(), panel = ui.right.getBoundingClientRect();
+      if (panel.width > R.w * .7) vp.y1 = Math.min(vp.y1, panel.top - 6);
+      const [x0, y0, x1, y1] = link.bbox, xs = [x0, x1], ys = [y0, y1];
+      for (const p of ui.roadFlow.pairs) { xs.push(p.from.x, p.to.x); ys.push(p.from.y, p.to.y); }
+      const w = Math.max(80, vp.x1 - vp.x0), ht = Math.max(80, vp.y1 - vp.y0);
+      const x = Math.min(...xs), y = Math.min(...ys), dx = Math.max(...xs) - x, dy = Math.max(...ys) - y;
+      const zoom = U.clamp(R.p3 ? .65 * Math.min(w, ht) / (Math.hypot(dx, dy) + 1)
+        : .76 * Math.min(w / (dx + 1), ht / (dy + 1)), 5, 46);
+      const at = R.unproject(vp.x0 + w / 2, vp.y0 + ht / 2);
+      R.flyTo(x + dx / 2 + (R.cam.cx - at.x) * R.cam.zoom / zoom,
+        y + dy / 2 + (R.cam.cy - at.y) * R.cam.zoom / zoom, zoom, CM.Settings.reducedMotion() ? .001 : .48);
+    }
+    function refresh() {
+      const choice = page.roadDirection ?? -1;
+      const project = z => ({ x: model.zCx[z], y: model.zCy[z] });
+      const pairs = [];
+      for (let dir = 0; dir < 2; dir++) {
+        if (rows && (choice === -1 || choice === dir)) {
+          const list = rows[dir];
+          for (let rank = 0; rank < Math.min(list.length, choice === -1 ? 1 : 3); rank++) {
+            const pair = list[rank];
+            pairs.push({ from: project(pair.o), to: project(pair.d), dir, rank });
+          }
+        }
+      }
+      const show = pairs.length > 0;
+      ui.roadFlow = show ? { link, pairs: pairs.reverse(), animate: !CM.Settings.reducedMotion(), draw: drawRoadFlow } : null;
+      for (const button of switches.children) {
+        const on = Number(button.dataset.dir) === choice;
+        button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on));
+      }
+      locate.disabled = !show;
+      status.textContent = choice === 2 ? '' : show ? '工作日早高峰估算' : !last ? '交通数据正在更新' :
+        !rows ? '正在分析车流' : '暂无明显车流';
+      if (CM.I18n) CM.I18n.localize(status);
+    }
+    for (const [value, text] of [[-1, '双向'], [0, 'A'], [1, 'B'], [2, '隐藏']]) {
+      const color = roadColors[value];
+      switches.appendChild(h('button', { 'data-dir': String(value), onclick: () => {
+        page.roadDirection = value; update(); refresh();
+      } }, color ? h('i', { style: { background: color } }) : null, text));
+    }
+    box.append(h('div', { class: 'row' }, h('b', { class: 'small grow' }, '地图车流'), status),
+      h('div', { class: 'row' }, switches, locate));
+    function update() {
+      const key = page.roadDirection !== 2 && model.road === road && model.roadFlowKey(), step = model.ctxs.wd.per[0].iters;
+      if (key === last && iteration === step) return;
+      last = key; iteration = step;
+      const token = ++task;
+      rows = null;
+      refresh();
+      if (!key) return;
+      const gen = model.roadFlows(link);
+      const advance = function () {
+        if (task !== token || !active()) return;
+        if (model.roadFlowKey() !== key || model.ctxs.wd.per[0].iters !== step) {
+          last = undefined; return;
+        }
+        const until = performance.now() + 2;
+        do {
+          const result = gen.next();
+          if (result.done) { rows = result.value; refresh(); return; }
+        } while (performance.now() < until);
+        setTimeout(advance, 0);
+      };
+      setTimeout(advance, 0);
+    }
+    update(); ui.live.push(update);
+    return box;
+  }
+
   UI.prototype.page_road = function (id) {
     const g = this.g(), model = g.model, road = model.road, L = road.links[id];
     if (!L) return null;
@@ -1285,6 +1458,7 @@
     const name = g.city.roadNames[L.name] || (L.cls === 2 ? '次干道' : '道路');
     const clsName = ['', '支路', '次干道', '主干道', '快速路'][L.cls];
     el.appendChild(h('div', { class: 'row', style: { marginBottom: '8px' } }, h('span', { class: 'tag' }, clsName), L.bridge ? h('span', { class: 'tag info' }, '桥梁/隧道') : null, h('span', { class: 'tag' }, U.fmtKm(L.lenM))));
+    if (L.cls >= 3) el.appendChild(roadDirections(self, g, L));
     const grid = h('div', { class: 'stat-grid' });
     const s0 = this.stat('方向 A 流量', '—'), s1 = this.stat('方向 B 流量', '—');
     grid.append(s0, s1);
@@ -1310,7 +1484,7 @@
     el.appendChild(h('div', { class: 'small muted', style: { margin: '10px 0 2px' } }, '全天饱和度变化（' + (model.dayType === 'we' ? '今天为周末' : '今天为工作日') + '，两方向较大者）'));
     const vals = [];
     for (let hr = 0; hr < 24; hr++) { const W = model.weights(hr * 60 + 30); vals.push(Math.max(model.arcVolAt(2 * L.id, W), model.arcVolAt(2 * L.id + 1, W)) / model.cap(2 * L.id)); }
-    el.appendChild(this.spark(vals, { color: '#e8642c', ref: 1, labels: ['0 时', '12 时', '24 时'] }));
+    el.appendChild(this.spark(vals, { color: '#e8642c', ref: 1, title: '24 小时拥堵变化曲线', sub: '分时段道路拥堵指数（1.0 为畅通）', fmt: function (v) { return (v || 0).toFixed(2); }, pts: vals.map(function (v, i) { return [i + ' 时', v]; }), labels: ['0 时', '12 时', '24 时'] }));
     el.appendChild(h('div', { class: 'note', style: { marginTop: '8px' } }, '拥堵比 = 行驶时间 ÷ 自由流时间。地铁开通后约 4 年里，沿线道路会逐步缓解。'));
     return { title: name, el: el };
   };
@@ -1516,16 +1690,105 @@
     el.appendChild(h('div', { class: 'note', style: { margin: '2px 0 6px' } }, def.def));
     el.appendChild(this.sec('m-about', '统计口径与影响因素', '', function () { const b = h('div', { class: 'note' }, def.scope); for (const f of def.factors) b.appendChild(h('div', { class: 'small', style: { padding: '2px 0', color: 'var(--text)' } }, '· ' + f)); return b; }, false, 'info'));
     if (hist.length > 1) {
-      el.appendChild(this.sec('m-trend', '变化趋势', '近 ' + Math.min(120, hist.length) + ' 个月', function () {
+      el.appendChild(this.sec('m-trend', '变化趋势', '近 ' + Math.min(120, hist.length) + ' 个月 · 点击放大', function () {
         const arr = hist.slice(-120);
-        return h('div', null, self.spark(arr.map(def.series), { color: '#1e6fd9', labels: [arr[0].y + '年' + arr[0].m + '月', '', arr[arr.length - 1].y + '年' + arr[arr.length - 1].m + '月'] }));
+        const fmt = def.pct ? function (v) { return U.fmtPct(v || 0); } : (key === 'pop' ? function (v) { return U.fmtPeople(v || 0); } : (key === 'commute' ? function (v) { return U.fmtNum(v || 0, 1) + ' 分钟'; } : (key === 'cong' ? function (v) { return (v || 0).toFixed(2); } : function (v) { return Math.round(v || 0) + ' / 100'; })));
+        const fullPts = hist.map(function (r) { return [r.y + '年' + r.m + '月', def.series(r) || 0]; });
+        return h('div', null, self.spark(arr.map(def.series), {
+          color: '#1e6fd9', title: def.title + ' · 历史变化曲线', sub: '共 ' + hist.length + ' 个月记录',
+          fmt: fmt, pts: fullPts,
+          labels: [arr[0].y + '年' + arr[0].m + '月', '', arr[arr.length - 1].y + '年' + arr[arr.length - 1].m + '月']
+        }));
       }, true));
     }
     return { title: def.title, el: el };
   };
+  UI.prototype.showTrendModal = function (opts) {
+    opts = opts || {};
+    const allPts = (opts.pts || []).filter(function (p) { return p && Number.isFinite(p[1]); });
+    if (allPts.length < 2) return;
+    const old = document.querySelector('.trend-modal-back');
+    if (old) old.remove();
+    const color = opts.color || '#1e6fd9';
+    const fmt = opts.fmt || function (v) { return U.fmtNum(v, 1); };
+    let range = 'all';
+    const back = h('div', { class: 'trend-modal-back', role: 'dialog', 'aria-modal': 'true' });
+    const modal = h('div', { class: 'trend-modal' });
+    const close = function () { document.removeEventListener('keydown', onKey, true); back.remove(); };
+    const onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    back.addEventListener('pointerdown', function (e) { if (e.target === back) close(); });
+    const body = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } });
+    const renderBody = function () {
+      const pts = range === '1y' ? allPts.slice(-12) : (range === '5y' ? allPts.slice(-60) : allPts);
+      const vals = pts.map(function (p) { return p[1]; });
+      let mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), sum = 0, mxI = 0;
+      for (let i = 0; i < vals.length; i++) { sum += vals[i]; if (vals[i] >= vals[mxI]) mxI = i; }
+      const avg = sum / vals.length, last = pts[pts.length - 1];
+      let yMax = mx, yMin = opts.zeroBase !== false ? Math.min(0, mn) : mn;
+      if (opts.ref != null) yMax = Math.max(yMax, opts.ref * 1.08);
+      if (yMax - yMin < 1e-9) yMax = yMin + 1;
+      const W = 640, H = 220;
+      const X = function (i) { return i / Math.max(1, pts.length - 1); };
+      const Y = function (v) { return 1 - (v - yMin) / (yMax - yMin) * 0.92 - 0.04; };
+      const coords = pts.map(function (p, i) { return (X(i) * W).toFixed(1) + ',' + (Y(p[1]) * H).toFixed(1); }).join(' ');
+      let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">';
+      for (const f of [0, 0.33, 0.67, 1]) {
+        const yv = yMin + (yMax - yMin) * f, yp = (Y(yv) * H).toFixed(1);
+        svg += '<line class="mc-grid" x1="0" x2="' + W + '" y1="' + yp + '" y2="' + yp + '"/>';
+      }
+      if (opts.ref != null) {
+        const ry = (Y(opts.ref) * H).toFixed(1);
+        svg += '<line class="mc-ref" x1="0" x2="' + W + '" y1="' + ry + '" y2="' + ry + '"/>';
+      }
+      svg += '<polygon class="mc-area" points="0,' + H + ' ' + coords + ' ' + W + ',' + H + '"/><polyline class="mc-line" points="' + coords + '"/></svg>';
+      const dot = h('i', { class: 'mc-dot', style: { left: '100%', top: (Y(last[1]) * 100).toFixed(1) + '%' } });
+      const cross = h('i', { class: 'mc-cross', style: { display: 'none' } });
+      const tip = h('div', { class: 'mc-tip', style: { display: 'none' } });
+      const plot = h('div', { class: 'mc-plot', html: svg });
+      plot.append(cross, dot, tip);
+      const track = function (e) {
+        const r = plot.getBoundingClientRect();
+        const idx = U.clamp(Math.round((e.clientX - r.left) / Math.max(1, r.width) * (pts.length - 1)), 0, pts.length - 1);
+        const p = pts[idx], prev = idx > 0 ? pts[idx - 1] : null;
+        const px = X(idx) * 100, py = Y(p[1]) * 100;
+        const chg = prev && prev[1] > 0 ? '（' + (p[1] >= prev[1] ? '+' : '−') + U.fmtPct(Math.abs(p[1] - prev[1]) / prev[1], 1) + '）' : '';
+        cross.style.display = ''; cross.style.left = px + '%';
+        dot.style.left = px + '%'; dot.style.top = py + '%';
+        tip.style.display = ''; tip.style.left = Math.min(68, Math.max(0, px - 10)) + '%'; tip.style.top = Math.max(2, py - 16) + '%';
+        tip.textContent = p[0] + ' · ' + fmt(p[1]) + chg;
+      };
+      const reset = function () { cross.style.display = 'none'; tip.style.display = 'none'; dot.style.left = '100%'; dot.style.top = (Y(last[1]) * 100).toFixed(1) + '%'; };
+      plot.addEventListener('pointerdown', track);
+      plot.addEventListener('pointermove', track);
+      plot.addEventListener('pointerleave', reset);
+      plot.addEventListener('pointercancel', reset);
+      const chart = h('div', { class: 'trend-modal-chart', style: { '--c': color } },
+        h('div', { class: 'mc-yax' }, [yMax, yMin + (yMax - yMin) * 0.67, yMin + (yMax - yMin) * 0.33, yMin].map(function (v) { return h('span', null, fmt(v)); })),
+        plot,
+        h('div', { class: 'mc-xax' }, h('span', null, pts[0][0]), opts.refLabel ? h('span', { class: 'mc-reflb' }, opts.refLabel) : h('span', null, pts[Math.floor(pts.length / 2)][0]), h('span', null, last[0])));
+      const stats = h('div', { class: 'trend-modal-stats' },
+        h('div', { class: 'trend-modal-stat' }, h('small', null, '最新（' + last[0] + '）'), h('b', null, fmt(last[1]))),
+        h('div', { class: 'trend-modal-stat' }, h('small', null, '峰值（' + pts[mxI][0] + '）'), h('b', null, fmt(mx))),
+        h('div', { class: 'trend-modal-stat' }, h('small', null, '区间均值'), h('b', null, fmt(avg))),
+        h('div', { class: 'trend-modal-stat' }, h('small', null, '区间最低'), h('b', null, fmt(mn))));
+      const rangeCtl = allPts.length > 12 ? h('div', { class: 'seg-ctl' }, [['all', '全部'], ['5y', '近 5 年'], ['1y', '近 1 年']].filter(function (x) { return x[0] !== '5y' || allPts.length > 24; }).map(function (x) {
+        return h('button', { class: range === x[0] ? 'on' : '', onclick: function () { range = x[0]; renderBody(); } }, x[1]);
+      })) : null;
+      body.replaceChildren.apply(body, [rangeCtl, stats, chart, h('div', { class: 'tiny muted' }, '移动鼠标或触摸曲线可查看任意时间点的精确数值。')].filter(Boolean));
+    };
+    renderBody();
+    modal.append(
+      h('div', { class: 'trend-modal-head' },
+        h('div', { class: 'grow' }, h('h3', null, opts.title || '客流变化曲线'), opts.sub ? h('div', { class: 'tiny muted' }, opts.sub) : null),
+        h('button', { class: 'iconbtn', 'data-tip': '关闭', onclick: close }, CM.icon('close'))),
+      body);
+    back.appendChild(modal);
+    document.body.appendChild(back);
+  };
   UI.prototype.spark = function (vals, o) {
     o = o || {};
-    const W = 300, H = 56;
+    const self = this, W = 300, H = 56;
     let mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
     if (o.ref !== undefined) { mn = Math.min(mn, 0); mx = Math.max(mx, o.ref * 1.1); }
     if (mx - mn < 1e-9) { mx = mn + 1; }
@@ -1533,8 +1796,16 @@
     let svg = '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">';
     if (o.ref !== undefined) { const y = H - 4 - (o.ref - mn) / (mx - mn) * (H - 8); svg += '<line x1="0" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#d63031" stroke-dasharray="4 3" stroke-width="1"/>'; }
     svg += '<polyline points="' + pts + '" fill="none" stroke="' + (o.color || '#1e6fd9') + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
-    const box = h('div', { html: svg });
+    const clickable = vals.length >= 2;
+    const box = h('div', { class: clickable ? 'spark-click' : null, title: clickable ? '点击查看放大交互曲线' : null, html: svg });
     if (o.labels) box.appendChild(h('div', { class: 'row between tiny muted' }, o.labels.map(function (l) { return h('span', null, l); })));
+    if (clickable) {
+      box.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const fullPts = o.pts || vals.map(function (v, i) { return ['#' + (i + 1), v]; });
+        self.showTrendModal({ title: o.title || '变化趋势', sub: o.sub || null, color: o.color || '#1e6fd9', pts: fullPts, fmt: o.fmt, ref: o.ref, refLabel: o.refLabel });
+      });
+    }
     return box;
   };
 

@@ -99,6 +99,7 @@
     m.cfg = cfg;
     MAPS[m.id] = m;
   }
+  for (const m of Object.values(MAPS)) {CM.restoreCommunityGrids(m); CM.restoreCommunityStarts(m);}
   // 默认命名、地名搜索和坐标对齐使用同一份清理后的地点。
   const normalizePlaceNames = function (m) {
     const corrections = m.data.stationNameCorrections || {};
@@ -193,7 +194,10 @@
     const from = spec.from;
     {
       const m = MAPS[CM.mapIdOf(p.meta.map)], W = spec.newW || m.cfg.W, H = spec.newH || m.cfg.H, oW = spec.oldW, oH = spec.oldH, dx = spec.dx, dy = spec.dy;
-      if (dx < 0 || dy < 0 || dx + oW > W || dy + oH > H) throw new Error('新旧格网尺寸不匹配');
+      const sx=spec.sx||1, sy=spec.sy||1, X=x=>x*sx+dx, Y=y=>y*sy+dy;
+      const project=spec.sx!=null;
+      const cellAt=i=>Math.floor(Y((i/oW|0)+.5))*W+Math.floor(X(i%oW+.5));
+      if (dx < -.001 || dy < -.001 || X(oW)>W+.001 || Y(oH)>H+.001) throw new Error('新旧格网尺寸不匹配');
       const C = p.city;
       // 逐格数据（前一步迁移留下的待生成标记一并平移）
       const keys = ['pop', 'jobs', 'bh', 'taken', 'lu', 'street', 'urbanYear'];
@@ -202,11 +206,13 @@
         const a = U.unpackTyped(C[k]);
         if (a.length !== oW * oH) throw new Error('城市数据尺寸与第 ' + from + ' 版地图不符');
         const b = new a.constructor(W * H);
-        for (let j = 0; j < oH; j++) b.set(a.subarray(j * oW, (j + 1) * oW), (j + dy) * W + dx);
+        if(project){for(let i=0;i<a.length;i++) b[cellAt(i)]=a[i];}
+        else for (let j = 0; j < oH; j++) b.set(a.subarray(j * oW, (j + 1) * oW), (j + dy) * W + dx);
         C[k] = U.packTyped(b, C[k].t || (a instanceof Float32Array ? 'f32' : a instanceof Uint16Array ? 'u16' : 'u8'));
       }
       const fill = new Uint8Array(W * H).fill(1);
-      for (let j = 0; j < oH; j++) { if (prevFill && prevFill.length === oW * oH) fill.set(prevFill.subarray(j * oW, (j + 1) * oW), (j + dy) * W + dx); else fill.fill(0, (j + dy) * W + dx, (j + dy) * W + dx + oW); }
+      if(project){for(let i=0;i<oW*oH;i++) fill[cellAt(i)]=prevFill?.[i]||0;}
+      else for (let j = 0; j < oH; j++) { if (prevFill && prevFill.length === oW * oH) fill.set(prevFill.subarray(j * oW, (j + 1) * oW), (j + dy) * W + dx); else fill.fill(0, (j + dy) * W + dx, (j + dy) * W + dx + oW); }
       C.fillNew = U.packTyped(fill, 'u8');
       if (!prevFill) {
         C.fillYear = p.clock.y;
@@ -227,35 +233,35 @@
       }
       // 坐标平移
       // 车站的上次付费选址（site）随坐标一起平移，否则迁移后的微调会被误算为搬迁
-      const sh = function (o) { if (o && typeof o.x === 'number') { o.x += dx; o.y += dy; } if (o && Array.isArray(o.site)) o.site = [o.site[0] + dx, o.site[1] + dy]; };
+      const sh = function (o) { if (o && typeof o.x === 'number') { o.x=X(o.x); o.y=Y(o.y); } if (o && Array.isArray(o.site)) o.site = [X(o.site[0]), Y(o.site[1])]; };
       // 回放里的已拆除设施与现存线网一起迁移，日期和线路归属记录不变。
       for (const net of [p.net, p.netGone]) if (net) {
         for (const id in net.stations) sh(net.stations[id]);
-        for (const id in net.segments) { const s = net.segments[id]; if (s.pts) s.pts = s.pts.map(function (q) { return [q[0] + dx, q[1] + dy]; }); }
+        for (const id in net.segments) { const s = net.segments[id]; if (s.pts) s.pts = s.pts.map(function (q) { return [X(q[0]), Y(q[1])]; }); }
       }
       const ir = p.impactReport;
-      if (ir) for (const k of ['stations', 'hot', 'roads', 'roadsWorse']) for (const o of ir[k] || []) if (o && typeof o.x === 'number' && typeof o.y === 'number') { o.x += dx; o.y += dy; }
+      if (ir) for (const k of ['stations', 'hot', 'roads', 'roadsWorse']) for (const o of ir[k] || []) if (o && typeof o.x === 'number' && typeof o.y === 'number') { o.x=X(o.x); o.y=Y(o.y); }
       delete p.congRef;
       // 考古调查按格号去重，发现的位置也跟随格网移动。
       if (p.digs) p.digs = Object.fromEntries(Object.entries(p.digs).map(function ([key, value]) {
         const cell = Number(key);
-        return [((cell / oW | 0) + dy) * W + cell % oW + dx, value];
+        return [cellAt(cell), value];
       }));
-      for (const find of p.finds || []) { find.x += dx; find.yy += dy; }
+      for (const find of p.finds || []) { find.x=X(find.x); find.yy=Y(find.yy); }
       // 片区编号
-      const oz = spec.oldZone || ZN, oZW = oW / oz, nZW = W / ZN;
+      const oz = spec.oldZone || ZN, oZW = Math.ceil(oW / oz), nZW = Math.ceil(W / ZN);
       const zmap = function (z) {
         if (!Number.isInteger(z) || z < 0 || z >= oZW * (oH / oz)) return z;
-        if (oz === ZN) return ((z / oZW) | 0) * nZW + z % oZW + dx / ZN + dy / ZN * nZW;
-        const x = (z % oZW + 0.5) * oz + dx, y = (((z / oZW) | 0) + 0.5) * oz + dy;
+        if (!project && oz === ZN) return ((z / oZW) | 0) * nZW + z % oZW + dx / ZN + dy / ZN * nZW;
+        const x = X(Math.min(oW-.5,(z % oZW + 0.5)*oz)), y = Y(Math.min(oH-.5,(((z / oZW) | 0) + 0.5)*oz));
         return Math.floor(y / ZN) * nZW + Math.floor(x / ZN);
       };
       const shiftCool = function (key) {
-        return key.replace(/^at:(-?[\d.]+),(-?[\d.]+)$/, (s, x, y) => 'at:' + (+x + dx).toFixed(1) + ',' + (+y + dy).toFixed(1));
+        return key.replace(/^at:(-?[\d.]+),(-?[\d.]+)$/, (s, x, y) => 'at:' + X(+x).toFixed(1) + ',' + Y(+y).toFixed(1));
       };
       migrateZoneRefs(p, zmap, sh, shiftCool);
       // 城市经济：载入后按新增范围调整统计口径（连续迁移时原范围随后续步骤平移）
-      if (p.macro) { const ar = p.macro.areaRebase; if (ar && ar.oldBox && from > from0) { ar.oldBox[0] += dx; ar.oldBox[1] += dy; } else p.macro.areaRebase = { from: from, oldBox: [dx, dy, oW, oH] }; }
+      if (p.macro) { const ar = p.macro.areaRebase; if (ar && ar.oldBox && from > from0) { ar.oldBox[0] += dx; ar.oldBox[1] += dy; } else p.macro.areaRebase = { from: from, oldBox: [Math.round(dx),Math.round(dy),Math.round(sx*oW),Math.round(sy*oH)] }; }
       const prevNote = p.mapUpgrade && from > from0 ? p.mapUpgrade.note : '';
       p.mapUpgrade = { from: from0, to: m.mapVersion, at: [p.clock.y, p.clock.m, p.clock.d], note: (prevNote ? prevNote + '；' : '') + (spec.note || '') };
     }
@@ -599,6 +605,47 @@
       return steps(payload,from===2?3:from);
     };
   }
+
+  // 2.1 and 2.2 used overlapping version numbers. Resolve the original
+  // scenario before selecting a migration and never mutate the storage slot.
+  CM.migrateClassicGrid = function(p) {
+    const a=CM.classicMap(p);
+    if(!a) return false;
+    const m=MAPS[a.target], from=a.version;
+    if(!m) throw Error('旧版城市未登记：'+a.target);
+    p.meta.map=a.target;
+    if(m.cfg.W!==a.w || m.cfg.H!==a.h || Math.abs(a.x)>.001 || Math.abs(a.y)>.001 || m.cfg.ZONE!==a.z){
+      migrateStep(p,{from,oldW:a.w,oldH:a.h,oldZone:a.z,dx:a.x,dy:a.y,sx:a.sx,sy:a.sy,
+        note:'社区版旧地图按经纬度对齐至扩展范围'},from,m.cfg.ZONE);
+      delete p.trafficWarm;
+    }
+    p.meta.mapVersion=m.mapVersion;
+    p.meta.mapFp=m.fp;
+    p.meta.scenario=m.scenario||'';
+    p.meta.gameVersion=CFG.GAME_VERSION;
+    p.__mapMigratedFrom=from;
+    return true;
+  };
+  for(const mp of Object.values(MAPS)){
+    const s=CM.communityExtents.specs[mp.geo.geoKey||mp.id];
+    if(!s)continue;
+    const prev=mp.migrate, next=mp.mapVersion;
+    const upgrade=CM.extentMigration({from:s.v,dx:s.dx,dy:s.dy,oldW:s.w,oldH:s.h,newW:s.W,newH:s.H,
+      note:'恢复社区版外围地图，保留已有线路和经营进度'},s.z);
+    mp.migrate=function(p,from){
+      if(from!==s.v || p.meta.map==='fs'||p.meta.map==='gf'){
+        if(!prev) throw Error('不支持的旧地图版本');
+        // Legacy upstream steps default to the previous city's dimensions.
+        Object.assign(mp.cfg,{W:s.w,H:s.h});mp.mapVersion=s.v;
+        try{prev(p,from)}finally{Object.assign(mp.cfg,{W:s.W,H:s.H});mp.mapVersion=next}
+      }
+      upgrade(p,s.v);
+      p.meta.mapFp=mp.fp;delete p.trafficWarm;
+      return p;
+    };
+  }
+
+
   CM.MAPS = MAPS;
   // 选择列表由易到难；同难度保留既有城市顺序，新地图按登记顺序接在同档末尾。
   const mapOrder = ['tutorial', 'gz', 'hz', 'hk', 'tp', 'tk'];
@@ -688,7 +735,7 @@
     if (CM.Geo && CM.Geo.forget) CM.Geo.forget(G);   // 已解码的几何同样释放
   };
   // 进入新进度、回到主菜单时释放其余地图（main.js）
-  CM.releaseGeos = function () { for (const id in MAPS) CM.releaseGeo(id); };
+  CM.releaseGeos = function () { for (const id in MAPS) CM.releaseGeo(id); if (CM.BgNet && CM.BgNet.clearCache) CM.BgNet.clearCache(); };
   CM.mapId = null;
   CM.useMap = function (id, preserveMetroCache) {
     const m = MAPS[id] || MAPS.gz;

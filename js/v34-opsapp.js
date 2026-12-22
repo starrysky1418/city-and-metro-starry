@@ -324,11 +324,22 @@
       h('div', { class: 'mc-yax' }, [mx, mx / 2, 0].map(function (v) { return h('span', null, v ? o.fmt(v) : '0'); })), plot,
       h('div', { class: 'mc-xax' }, h('span', null, ymText(x0)), o.ref ? h('span', { class: 'mc-reflb' }, o.refLabel || '') : null, h('span', null, ymText(x1))));
   };
-  // 表格里的小趋势线
-  const sparkLine = function (rows, i) {
+  // 表格里的小趋势线（点击可弹出完整历史交互大图）
+  const sparkLine = function (rows, i, meta) {
     if (rows.length < 2) return null;
     const list = rows.slice(-24), mx = Math.max(1, Math.max.apply(null, list.map(function (r) { return r[i]; }))), pts = list.map(function (r, k) { return (k / (list.length - 1) * 60).toFixed(1) + ',' + (17 - r[i] / mx * 15).toFixed(1); }).join(' ');
-    return h('span', { class: 'mc-spark', 'aria-hidden': 'true', html: '<svg viewBox="0 0 60 18" width="60" height="18"><polyline points="' + pts + '"/></svg>' });
+    const sp = h('span', { class: 'mc-spark', 'aria-hidden': 'true', html: '<svg viewBox="0 0 60 18" width="60" height="18"><polyline points="' + pts + '"/></svg>' });
+    if (!meta || !meta.ui || !meta.ui.showTrendModal) return sp;
+    return h('button', { type: 'button', class: 'mc-spark-btn', 'data-tip': '点击查看大图：' + (meta.title || '客流变化曲线'), onclick: function (e) {
+      e.stopPropagation();
+      meta.ui.showTrendModal({
+        title: meta.title || '客流变化曲线',
+        sub: '共 ' + rows.length + ' 个月历史记录',
+        color: meta.color || '#1e6fd9',
+        pts: rows.map(function (r) { return [ymText(r[0]), r[i] || 0]; }),
+        fmt: meta.fmt || function (v) { return U.fmtPeople(Math.round(v)) + ' 人次/日'; }
+      });
+    } }, sp);
   };
   // 较上月的变化：箭头加文字，不只靠颜色（up：上升算好）
   const deltaEl = function (now, prev, up) {
@@ -416,6 +427,7 @@
       if (v === 'fare') { setRoot('fare'); return; }
       if (v === 'finance') { setRoot('finance'); return; }
       if (v === 'takeover' && navs.takeover) { if (target) self._tk = { rid: target }; setRoot('takeover'); return; }
+      if (v === 'bgrail' && navs.bgrail) { setRoot('bgrail'); return; }
       if (v === 'gates' && !navs.gates.hidden) { setRoot('gates'); return; }
       setRoot(v === 'fleet' && g.fleet ? 'fleet' : 'home');
     };
@@ -427,6 +439,8 @@
     navs.finance = nav('finance', 'coin', '财务');   // 线路与车站收支、商业开发（v3.0 玩家建议）
     navs.fare = nav('fare', 'ticket', '票价管理');
     if (CM.Takeover && CM.Takeover.list().length) navs.takeover = nav('takeover', 'train', '铁路接管');   // 既有铁路接管（v3.0）：只在写了 railTakeover 的地图上出现
+    const hasBgRail = (CM.BgNet && CM.BgNet.lines() && !CM.BgNet.lines().auto) || g.mapId === 'be';
+    if (hasBgRail) navs.bgrail = nav('bgrail', 'train', '背景铁路');
     navs.gates = nav('gates', 'bridge', '口岸管理');
     navs.gates.hidden = !CM.CityLink.gates(g).some(function (q) { return q.open; });
     const stateEl = h('div', { class: 'mc-state' });
@@ -566,7 +580,20 @@
       const box = h('section', { class: 'mc-card' });
       const paint = function () {
         const m = metrics.find(function (x) { return x.k === st.metric[key]; }) || metrics[0];
-        box.replaceChildren(cardHead(m.label, m.sub, metrics.length > 1 ? h('div', { class: 'seg-ctl sm' }, metrics.map(function (x) { return h('button', { class: x === m ? 'on' : '', 'data-silent': '1', onclick: function () { if (x !== m) sfx('tab'); st.metric[key] = x.k; paint(); } }, x.short || x.label); })) : null), h('div', { class: 'mc-pad' }, trendChart(m.pts, m)));
+        const expandBtn = m.pts && m.pts.length >= 2 && self.showTrendModal ? h('button', { class: 'btn sm ghost', 'data-tip': '放大查看完整曲线', onclick: function () {
+          self.showTrendModal({
+            title: m.label + ' · 变化曲线',
+            sub: m.sub || ('共 ' + m.pts.length + ' 个月记录'),
+            pts: m.pts.map(function (p) { return [ymText(p[0]), p[1]]; }),
+            fmt: m.fmt,
+            ref: m.ref,
+            refLabel: m.refLabel
+          });
+        } }, '放大') : null;
+        const ctl = h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } },
+          metrics.length > 1 ? h('div', { class: 'seg-ctl sm' }, metrics.map(function (x) { return h('button', { class: x === m ? 'on' : '', 'data-silent': '1', onclick: function () { if (x !== m) sfx('tab'); st.metric[key] = x.k; paint(); } }, x.short || x.label); })) : null,
+          expandBtn);
+        box.replaceChildren(cardHead(m.label, m.sub, ctl), h('div', { class: 'mc-pad' }, trendChart(m.pts, m)));
         I18(box);
       };
       paint();
@@ -678,7 +705,7 @@
       { key: 'st', label: '车站', cls: 'num opt pro', desc: true, value: function (r) { return r.st; }, cell: function (r) { return String(r.st); } },
       { key: 'kmh', label: '速度', cls: 'num opt pro', desc: true, value: function (r) { return r.kmh; }, cell: function (r) { return r.kmh + ' km/h'; } },
       { key: 'riders', label: '日客运量', cls: 'num', desc: true, value: function (r) { return r.riders; }, cell: function (r) { return r.calc ? '计算中' : (r.riders ? U.fmtPeople(r.riders) : '—'); } },
-      { key: 'spark', label: '趋势', cls: 'opt pro', cell: function (r) { return sparkLine(A.rows(g, 'l', r.lid), 1); } },
+      { key: 'spark', label: '趋势', cls: 'opt pro', cell: function (r) { return sparkLine(A.rows(g, 'l', r.lid), 1, { ui: self, title: r.L.name + ' · 日客流变化曲线', color: r.L.color || '#1e6fd9' }); } },
       { key: 'train', label: '配属 / 需要', cls: 'num', desc: true, value: function (r) { return r.need - r.avail; }, cell: function (r) { return h('span', { class: r.need > r.avail ? 'mc-warn' : '' }, r.avail + ' / ' + r.need); } },
       { key: 'lf', label: '高峰满载', desc: true, value: function (r) { return r.lf; }, cell: function (r) { return r.calc ? '—' : (r.noTrain ? '早高峰无列车' : loadBar(r.lf)); } },
       { key: 'state', label: '状态', cell: function (r) { return tag(lineState(r)); } },
@@ -1078,7 +1105,110 @@
         h('button', { class: 'btn sm primary', disabled: can.ok ? null : true, 'data-tip': can.ok ? null : can.reason, onclick: function () { const r = g.confirmDraft(); if (!r.ok) self.toast(r.reason || '不能确认', 'bad'); } }, ic('check', 13), '确认建设'));
       I18(draftBar);
     };
-    const VIEWS = { home: overview, lines: linesView, stations: stationsView, fleet: fleetView, finance: financeView, takeover: takeoverView, line: lineDetail, station: stationDetail, fare: fareView, gates: gatesView };
+    // ---------------- 背景铁路客流 ----------------
+    const bgrailView = function () {
+      setBar([['背景铁路']]);
+      const BN = CM.BgNet, ls = BN ? BN.lines() : null;
+      if (ls && !ls.auto) {
+        const dt = st.bgDt || 'avg';
+        const t = g.year(), stList = BN.lineStats(g, dt) || [], d = g.model.bgDaily ? g.model.bgDaily[dt] : null;
+        const railRows = stList.filter(function (s) { return BN.pageOf(s.L.kind) === 'rail'; });
+        railRows.sort(function (a, b) { return (b.on ? 1 : 0) - (a.on ? 1 : 0) || (b.riders || 0) - (a.riders || 0); });
+        const dtBar = h('div', { class: 'mc-toolbar' },
+          h('div', { class: 'seg-ctl' }, [['avg', '周平均'], ['wd', '工作日'], ['we', '周末']].map(function (x) {
+            return h('button', { class: dt === x[0] ? 'on' : '', onclick: function () { st.bgDt = x[0]; draw(); } }, x[1]);
+          })),
+          h('button', { class: 'btn sm', onclick: then(function () { self.setLayer('bgt'); }) }, ic('layers', 14), ' 在地图查看背景交通图层'));
+        if (!d || !d.ready) {
+          setContent([dtBar, empty('train', '背景铁路客流正在计算', '请让游戏运行片刻，客流计算完成后将自动显示各条国铁与私铁的断面人流。')]);
+          return;
+        }
+        const tot = Math.max(0, d.total - d.ferry), ref = BN.baseline(g, dt), base = ref && ref.total != null ? (ref.total - ref.ferry) : null;
+        const chg = base > 0 ? tot / base - 1 : 0;
+        const onCount = railRows.filter(function (s) { return s.on; }).length;
+        const totPkm = railRows.reduce(function (a, s) { return a + (s.pkm || 0); }, 0);
+        const lk = BN.linkStats(g, 'rail');
+        const kpis = h('div', { class: 'mc-kpis' },
+          kpi('背景铁路日客流', U.fmtPeople(Math.round(tot)), Math.abs(chg) >= 0.005 ? ((chg > 0 ? '+' : '−') + U.fmtPct(Math.abs(chg), 1) + ' 较基准') : '人次/日'),
+          kpi('运营线路', onCount + ' / ' + railRows.length, '条走廊'),
+          kpi('日客运周转量', U.fmtPeople(Math.round(totPkm)), '万人公里'.replace('万', '')),
+          kpi('地铁接驳站', lk.linked + ' / ' + lk.total, lk.gain >= 50 ? '换乘 +' + U.fmtPeople(Math.round(lk.gain)) + '/日' : '约 400m 内可换乘'));
+        const selId = st.bgSel || (railRows[0] && railRows[0].L.id);
+        const selRow = railRows.find(function (s) { return s.L.id === selId; }) || railRows[0];
+        const H = BN.hubs(ls);
+        const listCard = h('section', { class: 'mc-card' },
+          h('div', { class: 'mc-card-h' }, h('h3', null, '全线客流排行（点击线路查看各区间断面）'), h('small', null, '不归玩家经营 · 与地铁竞争客流')),
+          h('div', { class: 'mc-table-wrap' }, h('table', { class: 'mc-table' },
+            h('thead', null, h('tr', null, h('th', null, '线路'), h('th', { class: 'num' }, '站数'), h('th', { class: 'num' }, '日客流'), h('th', { class: 'num' }, '最大断面'), h('th', { class: 'num' }, '较基准'), h('th', null, '状态'))),
+            h('tbody', null, railRows.map(function (s) {
+              const activeSel = selRow && selRow.L.id === s.L.id;
+              const yr = function (v) { return Array.isArray(v) ? v[0] + '年' + v[1] + '月' : v + '年'; };
+              const stTxt = s.on ? '运营中' : (s.L.y0 && t < BN.yearOf(s.L.y0) ? yr(s.L.y0) + '开通' : '已停运');
+              const chgTxt = s.on && s.change != null && Math.abs(s.change) >= 0.005 ? (s.change > 0 ? '+' : '−') + U.fmtPct(Math.abs(s.change), 1) : '—';
+              return h('tr', { class: activeSel ? 'sel' : '', style: { cursor: 'pointer', background: activeSel ? 'var(--accent-soft)' : null }, onclick: function () { st.bgSel = s.L.id; draw(); } },
+                h('td', null, h('span', { class: 'mc-obj' }, h('span', { class: 'swatch', style: { background: s.L.color || '#64748b', width: '10px', height: '10px', borderRadius: '3px', display: 'inline-block' } }), h('b', null, s.L.name))),
+                h('td', { class: 'num' }, String(s.L.stops.length)),
+                h('td', { class: 'num' }, s.on && s.riders != null ? U.fmtPeople(Math.round(s.riders)) : '—'),
+                h('td', { class: 'num' }, s.on && s.maxSeg > 0 ? U.fmtPeople(Math.round(s.maxSeg)) : '—'),
+                h('td', { class: 'num' }, h('span', { class: s.change < -0.02 ? 'mc-good' : '' }, chgTxt)),
+                h('td', null, tag(s.on ? ['good', stTxt] : ['muted', stTxt])));
+            })))));
+        let detailCard = null;
+        if (selRow && selRow.on && d.seg && d.seg[selRow.i]) {
+          const segs = d.seg[selRow.i], mx = Math.max(1, selRow.maxSeg || 1), stops = selRow.L.stops;
+          const barRows = [];
+          for (let j = 0; j + 1 < stops.length; j++) {
+            const v = Math.round(segs[j] || 0);
+            barRows.push(h('div', { class: 'bgrail-bar-row' },
+              h('span', { class: 'mc-trunc', title: stops[j][0] + ' — ' + stops[j + 1][0] }, stops[j][0] + ' — ' + stops[j + 1][0]),
+              h('div', { class: 'bgrail-bar-track' }, h('div', { class: 'bgrail-bar-fill', style: { width: Math.round(v / mx * 100) + '%', background: selRow.L.color || 'var(--accent)' } })),
+              h('span', { class: 'num' }, U.fmtPeople(v))));
+          }
+          const hubIds = H.lineStops[selRow.i] || [], seen = new Set(), topHubs = [];
+          for (const hid of hubIds) { if (seen.has(hid)) continue; seen.add(hid); topHubs.push({ h: H.hubs[hid], v: Math.round(d.hub[hid] || 0) }); }
+          topHubs.sort(function (a, b) { return b.v - a.v; });
+          detailCard = h('section', { class: 'mc-card mc-pad' },
+            h('div', { class: 'mc-card-h', style: { padding: 0, border: 0 } }, h('h3', null, selRow.L.name + ' · 区间断面客流'), h('small', null, '日客流 ' + U.fmtPeople(Math.round(selRow.riders || 0)) + ' 人次 · 最高断面 ' + U.fmtPeople(Math.round(selRow.maxSeg || 0)))),
+            h('div', { class: 'bgrail-bars' }, barRows),
+            topHubs.length ? h('div', { style: { marginTop: '14px' } },
+              h('div', { class: 'tiny muted', style: { marginBottom: '6px' } }, '沿线主要枢纽车站（点击飞往定位）'),
+              h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px' } }, topHubs.slice(0, 10).map(function (o) {
+                return h('button', { class: 'btn sm', onclick: then(function () { self.flyTo(o.h.x, o.h.y, 20); }) }, o.h.name + ' · ' + U.fmtPeople(o.v));
+              }))) : null);
+        }
+        setContent([dtBar, kpis, listCard, detailCard].filter(Boolean));
+        return;
+      }
+      // 柏林市郊铁路汇总
+      const C = g.compiled, subLines = Object.values(C.net.lines).filter(function (l) { return l.rail === 'suburban'; });
+      const rows = subLines.map(function (L) {
+        let riders = 0, stCount = 0;
+        const stSet = new Set();
+        C.segs.forEach(function (cs) { if (cs.seg.line === L.id) { stSet.add(cs.seg.a); stSet.add(cs.seg.b); } });
+        stCount = stSet.size;
+        if (g.model.stDaily && g.model.stDaily.routeBoard) {
+          C.routes.forEach(function (rt, ri) { if (rt.line === L.id) riders += g.model.stDaily.routeBoard[ri] || 0; });
+        }
+        return { L: L, stCount: stCount, riders: Math.round(riders) };
+      }).sort(function (a, b) { return b.riders - a.riders; });
+      const tot = rows.reduce(function (a, r) { return a + r.riders; }, 0);
+      setContent([
+        h('div', { class: 'mc-kpis' }, kpi('市郊铁路日客流', U.fmtPeople(tot), '人次/日'), kpi('市郊铁路线数', String(rows.length), '条干线')),
+        h('section', { class: 'mc-card' },
+          h('div', { class: 'mc-card-h' }, h('h3', null, '柏林市郊铁路（S-Bahn）客流'), h('small', null, '可在左下角「图层 → 背景铁路」独立开关显示')),
+          h('div', { class: 'mc-table-wrap' }, h('table', { class: 'mc-table' },
+            h('thead', null, h('tr', null, h('th', null, '线路'), h('th', { class: 'num' }, '站数'), h('th', { class: 'num' }, '日客流'), h('th', null, '运营方'))),
+            h('tbody', null, rows.map(function (r) {
+              return h('tr', null,
+                h('td', null, h('b', null, r.L.name)),
+                h('td', { class: 'num' }, String(r.stCount)),
+                h('td', { class: 'num' }, U.fmtPeople(r.riders)),
+                h('td', null, tag(r.L.railOwned ? ['good', '玩家接管'] : ['muted', '市郊背景运营'])));
+            })))))
+      ]);
+    };
+
+    const VIEWS = { home: overview, lines: linesView, stations: stationsView, fleet: fleetView, finance: financeView, takeover: takeoverView, bgrail: bgrailView, line: lineDetail, station: stationDetail, fare: fareView, gates: gatesView };
     const draw = function () {
       if (CM.game !== g) { close(null, true); return; }
       const keepLive = self.live;   // 详情面板的定时刷新项不受影响；App 内容按月与操作刷新

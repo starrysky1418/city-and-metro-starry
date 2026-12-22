@@ -351,6 +351,7 @@
       this.list = null; this.graph = null; this.spare.length = 0; return true;
     },
     notify: function () {
+      if (CM.game?.resumeTraffic) CM.game.resumeTraffic();
       if (!this.onReq || this.notifying) return;
       this.notifying = true;
       const self = this;
@@ -444,7 +445,7 @@
   const OD_FIXED = ['Z', 'NZ', 'B', 'odStart', 'odDest', 't0', 't1', 't2', 't3', 't4', 't5', 'hostZ', 'nx', 'ny', 'kmPerCell', 'blocks', 'pkO', 'pkR', 'ckR'];
   const OD_MOVE = { gtS: 1, tmS: 1, kmS: 1 };
   const OD_INPUT = ['N', 'co', 'cr', 'facW', 'facWe', 'odOk', 'skT', 'skK', 'zJ', 'cpk', 'park', 'vot', 'carAccess',
-    'walkW', 'occ', 'theta', 'fareFlat', 'fareKm0', 'fareStep', 'fareInc', 'fareCap', 'fareTab', 'bgShare', 'bgSpeed', 'bgWait', 'bgFare', 'roadKeep', 'bgRoad', 'bgSlow', 'accOk', 'gtS', 'tmS', 'kmS', 'perMin', 'capSh', 'capLz', 'habit', 'habAsc', 'mAsc', 'feeder', 'habLite', 'hubAsc', 'hubFeed', 'hubEligible',
+    'walkW', 'occ', 'theta', 'fareFlat', 'fareKm0', 'fareStep', 'fareInc', 'fareCap', 'fareTab', 'bayZone', 'bgShare', 'bgSpeed', 'bgWait', 'bgFare', 'roadKeep', 'bgRoad', 'bgSlow', 'accOk', 'gtS', 'tmS', 'kmS', 'perMin', 'capSh', 'capLz', 'habit', 'habAsc', 'mAsc', 'feeder', 'habLite', 'hubAsc', 'hubFeed', 'hubEligible',
     'bgNB', 'bgG', 'bgA', 'bgF', 'bgKM', 'bgZs', 'bgZg', 'bgZt', 'bgMax', 'stTheta', 'stGap'];
   function odWorkerMain() {
     let basis = null, id = 0, work = {};
@@ -735,6 +736,8 @@
         const ho = hostZ[o], hd = hostZ[d], pi = isOut ? pkO[k] : pkR[k];
         let ct = Math.abs(skT[pi]), ck = Math.abs(skK[pi]);
         if (!(ct > 0) || ct >= INF) { const straight = U.dist(nx[o], ny[o], nx[d], ny[d]) * kmPerCell * 1.3; ct = straight / 16 * 60 + 3; ck = straight; }
+        const bo = K.bayZone?.[ho] || 0, bd = K.bayZone?.[hd] || 0;
+        const bay = bo && bd && bo !== bd && ((bo - 1) >> 1) === ((bd - 1) >> 1) ? ((bo - 1) >> 1) + 1 : 0;
         const carMoney = ck * cpk + park;
         let gtCar = ct + carAccess + carMoney / vot * 60, roadF = 1, tBg = 0;
         // 背景交通（v2.2）：非地铁出行中有 bgShare 比例乘坐电车、普通铁路、渡轮或步行，不占用道路；广义成本按比例混合
@@ -896,6 +899,12 @@
         S[4] += car * tCar; S[5] += mW * mTime + fM * fTime + rM * rTime;
         S[6] += mW * fare + fM * fFare + rM * rFare; S[7] += mW * mKm + fM * fKm + rM * rKm; S[8] += car * ck; S[9] += onRoad / occ * ck * roadF;
         const cw = comp[HW] / F0;
+        // Measure the existing 3D engine ferry choice once, including feeder trips.
+        if (bay && comp[HW]>0) {
+          const k=14+(bay-1)*5, trips=comp[HW], metroPart=q+rSh, ferry=(1-metroPart)*sB*bgFf;
+          S[k]+=trips; S[k+1]+=trips*((1-metroPart)*tCar+q*mTime+rSh*rTime);
+          S[k+2]+=trips*metroPart; S[k+3]+=trips*ferry; S[k+4]+=trips*(1-metroPart-ferry);
+        }
         if (cw > 0) { const mb = F0 * q, rb = F0 * rSh, tc = ((F0 - mb - rb) * tCar + mb * mTime + rb * rTime) * cw; S[10] += comp[HW]; S[11] += tc; zCW[ho] += comp[HW]; zCT[ho] += tc; }
         for (let p = 0; p < NPK; p++) { const c = comp[p]; if (c) { pT[p] += c; pM[p] += c * (p === 5 ? qH : q + rSh) + (p === 5 ? fM : 0); } }
         if (ind > 0) { pT[SH] += indSh; pT[LZ] += indLz; pM[SH] += indSh * pMc; pM[LZ] += indLz * pMc; S[12] += ind; S[13] += indM; }
@@ -2445,7 +2454,11 @@
     return result;
   }
   Model.prototype.alignSkims = function (P, od) {
+    const BW = this.BW, ZW = this.ZW;
+    if (!this.zoneBlock) this.zoneBlock = Int32Array.from({ length: this.Z }, function (_, z) { return (((z / ZW) | 0) >> 1) * BW + ((z % ZW) >> 1); });
     const lay = od.skim, old = P.skimLay, oT = P.skimT, oK = P.skimK;
+    // 只保留正式线网工作日早高峰的驾车需求，供主路车流方向示意查询。
+    if (P === this.ctxs?.wd.per[0] && P.peakCars?.length !== lay.n) P.peakCars = new Float32Array(lay.n);
     const compatible = old && oT && oK && oT.length === old.n && oK.length === old.n && old.Z === lay.Z;
     if (old === lay && compatible) return lay;
     const move = compatible && skimTransition(old, lay);
@@ -2484,6 +2497,74 @@
     }
     P.skimT = T; P.skimK = K; P.skimKept = KP; P.skimLay = lay;
     return lay;
+  };
+  // 只在玩家点开主路时追溯早高峰出行。不保存每条路径，反向搜索使用反向弧的实际行车时间。
+  function* timesFromLink(road, times, start, reverse) {
+    const dist = new Float64Array(road.nN).fill(Infinity), heap = new U.Heap(512);
+    dist[start] = 0; heap.push(0, start);
+    let steps = 0;
+    while (heap.n) {
+      const u = heap.pop(), du = heap.lastKey;
+      if (du > dist[u]) continue;
+      for (let k = road.outStart[u]; k < road.outStart[u + 1]; k++) {
+        const a = road.outArc[k], v = road.arcTo[a], t = du + times[reverse ? a ^ 1 : a];
+        if (t < dist[v]) { dist[v] = t; heap.push(t, v); }
+      }
+      if (++steps % 768 === 0) yield;
+    }
+    const zones = new Float64Array(road.zoneConn.length).fill(Infinity);
+    for (let z = 0; z < zones.length; z++) {
+      for (const c of road.zoneConn[z] || []) zones[z] = Math.min(zones[z], dist[c.node] + c.t);
+    }
+    return zones;
+  }
+  Model.prototype.roadFlowKey = function () {
+    const P = this.ctxs.wd.per[0];
+    if (this.retired || !this.settled || !this.trafficReady() || this.roadVer !== this.city.roadVersion ||
+        !P.skimLay || P.skimLay !== this.od?.skim || P.peakCars?.length !== P.skimLay.n ||
+        P.skimTime?.length !== this.road.nA || !P.skimKept) return null;
+    return P.skimT;
+  };
+  Model.prototype.roadFlows = function* (link) {
+    const road = this.road, P = this.ctxs.wd.per[0], layout = P.skimLay;
+    if (!this.roadFlowKey() || road.links[link.id] !== link || link.cls < 3) return null;
+    const G = carGraph(this), rep = this.carGroups(G).rep, rows = [[], []];
+    const dist = (a, b) => Math.hypot(G.zx[a] - G.zx[b], G.zy[a] - G.zy[b]);
+    for (let dir = 0; dir < 2; dir++) {
+      const arc = link.id * 2 + dir;
+      if (!(P.arcVol[arc] >= 0.5)) continue;
+      const from = yield* timesFromLink(road, P.skimTime, road.arcFrom[arc], true);
+      const to = yield* timesFromLink(road, P.skimTime, road.arcTo[arc], false);
+      const pairs = new Map();
+      for (let o = 0; o < this.Z; o++) {
+        if (o % 16 === 0) yield;
+        const start = rep[o], t0 = from[start] + P.skimTime[arc];
+        if (!Number.isFinite(t0)) continue;
+        for (let k = layout.start[o]; k < layout.start[o + 1]; k++) {
+          const d = layout.dest[k], weight = P.peakCars[k], best = P.skimT[k];
+          if (!(weight > 0 && best > 0) || P.skimKept[k] || d === o || d === start) continue;
+          let via = t0 + to[d];
+          if (start !== o) via = Math.max(via * .3, via + (dist(o, d) - dist(start, d)) * G.kmC * 1.2 / .5);
+          if (Math.abs(via - best) > 0.0001 + best * 1e-6) continue;
+          const key = this.zoneBlock[o] * this.B + this.zoneBlock[d];
+          let pair = pairs.get(key);
+          if (!pair) { pair = { o, d, weight: 0, max: 0 }; pairs.set(key, pair); }
+          if (weight > pair.max) { pair.o = o; pair.d = d; pair.max = weight; }
+          pair.weight += weight;
+        }
+      }
+      const top = rows[dir];
+      let count = 0;
+      for (const pair of pairs.values()) {
+        if (++count % 2048 === 0) yield;
+        if (top.length === 3 && pair.weight <= top[2].weight) continue;
+        let i = top.length;
+        while (i && pair.weight > top[i - 1].weight) i--;
+        top.splice(i, 0, pair);
+        if (top.length > 3) top.pop();
+      }
+    }
+    return rows;
   };
   // 汽车行程时间（分钟）：小区 a → b，取某时段（默认工作日早高峰）的行程表；没有这个小区对或尚未算到时为 0
   Model.prototype.carSkim = function (a, b, P) {
@@ -2616,10 +2697,13 @@
     if (choices) choices.fill(-2);
     const t = od.t;
     // 方式选择的输入与统计数组（每次迭代一次性组装，见 odOrigin）
-    const S = new Float64Array(14), fp = Model.fareParams(this.fare), bg = CM.Eras ? CM.Eras.bg(this.year) : null;
+    const bay = CM.DATA.bay;
+    let bayZone = null;
+    if(bay){bayZone=new Uint8Array(Z);for(let z=0;z<Z;z++){const x=this.zCx[z],y=this.zCy[z];bayZone[z]=1+bay.zones.findIndex(([[l,t],[r,b]])=>x>=l&&x<=r&&y>=t&&y<=b);}}
+    const S = new Float64Array(bay?24:14), fp = Model.fareParams(this.fare), bg = CM.Eras ? CM.Eras.bg(this.year) : null;
     const K = { Z: Z, NZ: NZ, N: N, B: this.B, odStart: od.start, odDest: od.dest, t0: t[0], t1: t[1], t2: t[2], t3: t[3], t4: t[4], t5: t[5],
       co: co, cr: cr, cO: new Float64Array(NPK), cR: new Float64Array(NPK), facW: facW, facWe: facWe, odOk: od.F === F && od.key === fn.key,
-      hostZ: hostZ, nx: nx, ny: ny, skT: skT, skK: skK, kmPerCell: kmPerCell, pkO: lay.pkO, pkR: lay.pkR, ckR: lay.ckR,
+      bayZone, hostZ: hostZ, nx: nx, ny: ny, skT: skT, skK: skK, kmPerCell: kmPerCell, pkO: lay.pkO, pkR: lay.pkR, ckR: lay.ckR,
       cpk: prm.cpk, park: prm.park, vot: prm.vot, carAccess: prm.carAccess, walkW: prm.walkW, occ: prm.occ, theta: prm.theta, fareFlat: this.fareFor(0),
       fareKm0: fp.km0, fareStep: fp.step, fareInc: fp.inc, fareCap: fp.cap, fareTab: Model.fareTab(this.fare, this.year, prm.vot),
       bgShare: bg ? bg.share * (1 - (net && CM.Takeover ? CM.Takeover.bgCut(net.C.net, this.year) : 0)) : 0, bgSpeed: bg ? bg.speed : 1, bgWait: bg ? bg.wait : 0, bgFare: bg ? bg.fare : 0, roadKeep: bg ? bg.keep : 0, bgRoad: bg && bg.road != null ? bg.road : -1, bgSlow: bg ? bg.slow || 1 : 1,
@@ -2647,6 +2731,7 @@
     if (!odDone) for (let i = 0; i < Z; i++) { odOrigin(K, i); if ((i & 7) === 7) yield; }
     writingDest.delete(P.desTot);
     st.trips = S[0]; st.metro = S[1]; st.car = S[2]; st.timeSum = S[3]; st.carTime = S[4]; st.metroTime = S[5]; st.fare = S[6]; st.metroPkm = S[7]; st.carPkm = S[8]; st.vkt = S[9];
+    if (bay) for (let i = 0; i < 10; i++) st['bay' + i] = S[14 + i];
     st.commTrips = S[10]; st.commTime = S[11]; st.ind = S[12]; st.indM = S[13];
     if (bgn) { st.bg = bgS[0]; st.bgFerry = bgS[1]; st.bgPkm = bgS[2]; }
     for (let k = 0; k < NPK; k++) { st[TKEY[k]] = pT[k]; st[MKEY[k]] = pM[k]; }
@@ -2844,6 +2929,7 @@
       if (r) { res[b] = null; CarPool.recycle(auxB); }
       yield; // 分块合并也遵守主线程时间切片，避免一次吞掉所有工作线程的结果。
     }
+    if (P === this.ctxs.wd.per[0] && !opts.pred && P.peakCars && P.peakCars.length === carDem.length) P.peakCars.set(carDem);
     if (freeze) { P.stats = st; P.facKey = fn.key; return; }
     const A = CFG.road.bprA, capF = this.capF || 1;
     // 弹性需求先按总量投影，再对实际 BPR 成本做线搜索。固定 0.4 混合会使近似等价道路反复抢走整股客流。
