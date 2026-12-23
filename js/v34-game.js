@@ -655,10 +655,12 @@
     const bgChanged = !!(CM.BgNet && CM.BgNet.lines() && CM.BgNet.keyAt(yr) !== CM.BgNet.keyAt(model.year));
     // 长跳（半年以上）时新城区只随节奏刷新，不再单独触发求解（v2.9 性能：后期大城市几乎每月都有成片新城区）
     const longJump = this.jumping && this.jumping.months >= 6;
-    const bigChange = roadsChanged || regionOpened || bgChanged || (!longJump && gr.newUrban >= Math.max(32, Math.ceil(city.N * .005)));
+    // 封墙和重新贯通必须当月生效，不能等到下一次常规客流刷新。
+    const berlinChanged = this.mapId === 'be' && CM.Berlin && CM.Berlin.month(this);
+    const bigChange = berlinChanged || roadsChanged || regionOpened || bgChanged || (!longJump && gr.newUrban >= Math.max(32, Math.ceil(city.N * .005)));
     // 快进仍逐日结算。连续的小幅客流刷新可以合并，重要变化和任务到期月保留完整求解。
     const jump = this.jumping?.months >= 3 ? this.jumping : null, ym = this.ym();
-    const structural = roadsChanged || regionOpened || bgChanged;
+    const structural = berlinChanged || roadsChanged || regionOpened || bgChanged;
     const deadline = this.tasks.active.some(t => t.deadline && U.ymIndex(...t.deadline) <= ym);
     const last = jump && ym >= U.ymIndex(jump.target[0], jump.target[1]);
     const activeContract = this.corp?.contracts?.some(c => c.status === 'active');
@@ -680,7 +682,7 @@
       // 线网与线路几何没变时沿用上次的编译结果（只取决于线网和城市几何，与日期无关）：省去几十毫秒的同步编译，以及随之重建的三维轨道网格与线网缓存图（v2.6）
       const railway = CM.RailConcessions && CM.RailConcessions.definition(this);
       if (railway && railway.id === 'schoen' && (y >= 1929 || (this.beState && this.beState.partner && CM.RailConcessions.available(this, railway))) && !this.railConcession) this.railConcession = { local: railway.start, express: 0 };
-      const railChanged = (CM.Berlin && CM.Berlin.month(this)) || (CM.BerlinWar && CM.BerlinWar.month(this));
+      const railChanged = berlinChanged || (CM.BerlinWar && CM.BerlinWar.month(this));
       const compKey = this.netVersion + ':' + (railway && CM.RailConcessions.available(this, railway) ? y : 0) + ':' + (railChanged ? ym : 0) + ':' + city.geoVer + ':' + city.terrainVer;
       const C = !railChanged && this._compKey === compKey && this.compiled ? this.compiled : compileNet(this.net, this);
       if (C.beBlocked && CM.Berlin) CM.Berlin.assignHomes(this, C);

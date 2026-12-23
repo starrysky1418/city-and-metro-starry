@@ -130,7 +130,10 @@
     if (!compiled) return 0;
     let costs = stationOpTotals.get(compiled);
     if (!costs) {
-      const stations = compiled.stations.map(s => CM.Metro.stationOpsBase(s) * CM.Metro.sysStationOpsK(compiled.net, s.id));
+      const stations = compiled.stations.map((s, i) => {
+        if ((s.rail === 'suburban' || s.rail === 'schoen') && !Array.from(compiled.stationLines[i]).some(id => compiled.net.lines[id]?.railOwned)) return 0;
+        return CM.Metro.stationOpsBase(s) * CM.Metro.sysStationOpsK(compiled.net, s.id);
+      });
       for (const link of compiled.links || []) {
         const half = CM.Metro.linkOpsBase(link) / 2;
         stations[link.a] += half;
@@ -307,7 +310,8 @@
     f.push({ label: '道路拥堵（周平均指数 ' + daily.cong.toFixed(2) + '）', v: -14 * U.clamp((daily.cong - 1.25) / 0.8, 0, 1) });
     const burden = daily.metro > 1 ? daily.avgFare / (vot * 0.35) : 0;
     f.push({ label: '票价负担（平均 ' + U.cur(daily.avgFare).toFixed(U.cur(daily.avgFare) < 10 ? 2 : 1) + ' ' + CFG.money.unit + '）', v: -9 * U.clamp((burden - 1) / 2, 0, 1) });
-    f.push({ label: '车厢拥挤（周平均超载客公里 ' + U.fmtPct(daily.crowdShare, 0) + '）', v: -9 * U.clamp(daily.crowdShare / 0.25, 0, 1) });
+    const crowd = daily.playerPkm == null ? daily.crowdShare : (daily.playerPkm ? daily.playerCrowdPkm / daily.playerPkm : 0);
+    f.push({ label: '车厢拥挤（周平均超载客公里 ' + U.fmtPct(crowd, 0) + '）', v: -9 * U.clamp(crowd / 0.25, 0, 1) });
     const ym = U.ymIndex(y, m);
     for (const md of this.mods) if (md.kind === 'sat' && md.until >= ym) f.push({ label: md.reason, v: md.delta });
     // 历史事件的满意度效果（v2.2，如大型国际活动），按时间计算
@@ -1682,6 +1686,8 @@
   Tasks.crowdOf = function (g) {
     const out = new Map();
     for (const s of Tasks.crowdSections(g)) {
+      // 柏林铁路按剧本时刻表运行，玩家无法直接调车。
+      if (['suburban', 'schoen'].includes(g.model.net?.C.net.lines[s.lid]?.rail)) continue;
       const cur = out.get(s.lid);
       if (!cur || (cur.noTrain && !s.noTrain) || (cur.noTrain === s.noTrain && (s.noTrain ? s.load > cur.load : s.lf > cur.lf))) out.set(s.lid, s);
     }

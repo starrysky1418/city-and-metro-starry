@@ -452,7 +452,7 @@
       const R = this.R, q = R.P(sp.x, sp.y, this.buildH()), net = this.net();
       let best = null, bd = 10;
       for (const id in net.stations) { const s = net.stations[id], p = R.P(s.x, s.y, R.trackH(s.type)), d = Math.hypot(p.x - q.x, p.y - q.y); if (d < bd) { bd = d; best = id; } }
-      if (!best) best = R.pickStation(q.x, q.y);
+      if (!best) best = R.pickBuildStation(q.x, q.y);
       if (best) return { st: best };
     }
     return { sp: sp };
@@ -509,7 +509,7 @@
     let w = this.world(sx, sy, this.buildH());
     this.cursor = { sx: sx, sy: sy, x: w.x, y: w.y, mod: mod, bend: bend }; this.cursorOut = false;
     this.snapPt = null;
-    const pp = !mod && !bend ? this.portalPick(sx, sy, R.pickStation(sx, sy)) : null;
+    const pp = !mod && !bend ? this.portalPick(sx, sy, R.pickBuildStation(sx, sy)) : null;
     if (pp) {
       this.hover = pp.sid ? { kind: 'station', id: pp.sid } : null;
       this.portalHover = pp.f.id;
@@ -555,8 +555,10 @@
       this.ui.setTooltip(this.hint, sx, sy); R.cv.style.cursor = 'var(--cur-grab)';
       return;
     }
-    let st = bend ? null : R.pickStation(sx, sy);
+    const buildPick = this.tool === 'line' || this.tool === 'station';
+    let st = bend ? null : buildPick ? R.pickBuildStation(sx, sy) : R.pickStation(sx, sy);
     let seg = st || bend ? null : R.pickSegment(sx, sy);
+    if (buildPick && seg && !this.net().segments[seg]) seg = null;
     if (this.snapWanted(st, seg, mod || bend)) {
       const r = this.snapPick(w, mod || bend);
       if (r && r.st) { st = r.st; seg = null; }

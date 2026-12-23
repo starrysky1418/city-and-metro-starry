@@ -407,6 +407,21 @@
     }
     C.routes.forEach(function (rt, r) {
       const fp = plan[r], nd = rt.loop ? 2 : 1;
+      if ((rt.line.rail === 'suburban' || rt.line.rail === 'schoen')) {
+        // 由柏林剧本铁路提供车辆。按周转时间换算等效车数，保留非整数以匹配时刻表。
+        const units = rt.line.railFreq * Math.max(60, rt.cycleSec) / 3600;
+        if (rt.line.rail === 'suburban' && !rt.line.railOwned) {
+          // 背景运营按各时段需求增发，基础时刻表保底。接管后使用剧本固定班次。
+          fp.railMin = rt.line.railFreq;
+          fp.railMax = fp.railMin >= 6 ? 24 : 18;
+          const peak = Math.ceil(fp.railMax * Math.max(60, rt.cycleSec) / 3600);
+          fp.avail = [peak, peak];
+          return;
+        }
+        fp.avail = [Math.ceil(units), Math.ceil(units)];
+        fp.manual = [Array(4).fill(units), Array(4).fill(units)];
+        return;
+      }
       let n = 0, cap = 0, cars = 0, ops = 0;
       for (let d = 0; d < nd; d++) {
         fp.units[d].sort(function (a, b) { return b.cap - a.cap; });
@@ -456,6 +471,7 @@
       g.fleet = { v: 1, ver: 1, seq: 1, trains: [], ops: {}, note: {}, autoAlloc: !!isNew, autoBuy: !!isNew };
       const net = g.model.net, C = net && net.C, res = g.model.results || g.model.ctxs;
       if (C) C.routes.forEach(function (rt, r) {
+        if ((rt.line.rail === 'suburban' || rt.line.rail === 'schoen')) return;
         const built = (CM.Agents && CM.Agents.lineBuiltYear(g.net, rt.lineId)) || CFG.START.y, by = Math.max(built, g.clock.y - 25), m0 = g.net.lines[rt.lineId] && g.net.lines[rt.lineId].model0, mdl = (m0 && MODELS.find(function (x) { return x.id === m0; })) || F.eraModel(g.mapId, by, rt.sys), cars = Math.min(rt.cars, mdl.max);
         for (let d = 0; d < (rt.loop ? 2 : 1); d++) {
           let f = 0; for (const dt of ['wd', 'we']) for (const P of res[dt].per) if (P && P.freq && P.freq.length === C.routes.length) f = Math.max(f, P.freqDir && P.freqDir.length === 2 * C.routes.length ? P.freqDir[2 * r + d] : P.freq[r]);
@@ -544,7 +560,7 @@
     }
     const adds = []; let total = 0;
     C.routes.forEach(function (rt, r) {
-      if (rt.svc || onSvc.has(rt.lineId)) return;   // 随线配车只补全程交路
+      if ((rt.line.rail === 'suburban' || rt.line.rail === 'schoen') || rt.svc || onSvc.has(rt.lineId)) return;   // 随线配车只补全程交路
       const old = before.get(rt.lineId + ':' + F.svcId(rt, 0));
       const floor = F.floorNeed(rt);
       if (old && rt.cars === old.cars && rt.kmh === old.kmh && rt.sys === old.sys && floor === F.floorNeed(old) && rt.loop === old.loop

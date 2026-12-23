@@ -130,7 +130,7 @@
     };
     const title = CM.I18n && CM.I18n.get() === 'en' ? h('h1', { class: 'start-title' }, '城市与地铁') : h('h1', { class: 'start-title' }, '城市', h('span', { class: 'yu' }, '与'), '地铁');
     const wrap = h('div', { class: 'start-wrap' },
-      title, h('div', { class: 'starry-edition' }, 'STARRY 社区修改版 · 2.2.1'), h('div', { html: TITLE_DECO }),
+      title, h('div', { class: 'starry-edition' }, 'STARRY 社区修改版 · 2.2.2'), h('div', { html: TITLE_DECO }),
       h('div', { class: 'start-menu' },
         saveNote(),
         btn('play', '开始游戏', function () { self.showMapSelect(null, 'fwd'); }, { primary: true, sub: '选择地图（2D / 3D 同局切换）' }),
@@ -143,7 +143,7 @@
         h('a', { href: 'https://city-and-metro.pages.dev', target: '_blank', rel: 'noopener noreferrer' }, '原版网址'), ' · ',
         h('a', { href: 'https://b23.tv/H18TUXD', target: '_blank', rel: 'noopener noreferrer' }, '原作者视频'), ' · ',
         h('a', { href: 'LICENSE.txt', target: '_blank', rel: 'noopener' }, '© 2026 VinsonFung · 仅限非商业使用'), h('br'),
-        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.2.1 / 引擎 v' + CFG.GAME_VERSION));
+        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.2.2 / 引擎 v' + CFG.GAME_VERSION));
     // 右上角：公告、社区 B站视频入口与深浅主题切换。
     const news = h('button', { class: 'corner-btn' + (newsSeen() ? '' : ' dot'), 'data-tip': '更新公告', 'aria-label': '更新公告', onclick: function () { self.showNews(function () { self.showStart(); }); } }, ic('megaphone'));
     const bili = h('a', { class: 'corner-btn', href: 'https://www.bilibili.com/video/BV1dnWU6xECS/', target: '_blank', rel: 'noopener noreferrer', 'data-tip': '社区版 B站视频', 'aria-label': '社区版 B站视频' }, ic('bilibili'));

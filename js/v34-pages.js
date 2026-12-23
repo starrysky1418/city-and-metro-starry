@@ -2952,7 +2952,7 @@
         body.append(h('h3', null, '柏林市郊铁路'), h('p', null, '环线、东西城市铁路及四条放射线参与客流分配。可在沿线设站换乘。站点、班次与分界按游戏尺度简化。'));
         for (const l of Object.values(C.net.lines).filter(function (l) { return l.rail === 'suburban'; })) {
           const routes = C.routes.filter(function (r) { return r.lineId === l.id; });
-          body.appendChild(h('p', null, l.name + ' · ' + l.railFreq + ' 班/小时 · ' + (l.railOwned ? '已接管' : '独立运营'), h('br'), routes.map(function (r) { return r.stIds.map(function (sid) { return C.net.stations[sid].name; }).join('—'); }).join(' / ') || '停运'));
+          body.appendChild(h('p', null, l.name + ' · ' + (l.rail === 'suburban' && !l.railOwned ? '基础 ' + l.railFreq + ' 班/小时，按需加班' : l.railFreq + ' 班/小时') + ' · ' + (l.railOwned ? '已接管' : '独立运营'), h('br'), routes.map(function (r) { return r.stIds.map(function (sid) { return C.net.stations[sid].name; }).join('—'); }).join(' / ') || '停运'));
         }
         if (g.clock.y >= 1984 && !s.takeover) body.appendChild(h('button', { class: 'btn sm', onclick: function () {
           if (g.pending || g.jumping) return;

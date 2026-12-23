@@ -6820,12 +6820,13 @@
   // 地铁服务缺口：已有地铁但高峰超载的车站与区间（按所选日类型）
   Renderer.prototype.drawGapOverload = function (ctx) {
     const model = this.game.model, net = model.net;
-    if (!net || !net.R || !this.stPx || !this.drawnC) return;
+    if (model.dailyStale || !net || !net.R || !this.stPx || !this.drawnC) return;
     const dt = this.layerOpt.gapDt === 'we' ? 'we' : 'wd', sd = dt === 'we' ? model.stDailyWe : model.stDailyWk;
     const C = net.C, DC = this.drawnC, zk = U.clamp(this.z / 26, 0.5, 1.15);
     ctx.lineCap = 'round';
     for (let r = 0; r < net.R; r++) {
       const rt = C.routes[r], re = net.rideEdge[r];
+      if (rt.line.rail === 'suburban' || rt.line.rail === 'schoen') continue;
       for (let k = 0; k < rt.segRefs.length; k++) {
         let lf = 0;
         for (let p = 0; p < 4; p++) { const P = model.ctxs[dt].per[p]; if (!P.load || P.load.length !== net.nE) continue; const capT = model.capOf(r, net); lf = Math.max(lf, CM.Model.sectionLF(P.load[re[2 * k]], CM.Model.dirFreq(P, net, r, 2 * k), capT), CM.Model.sectionLF(P.load[re[2 * k + 1]], CM.Model.dirFreq(P, net, r, 2 * k + 1), capT)); }
@@ -6836,6 +6837,7 @@
     }
     if (!sd || model.dailyStale) return;
     for (let i = 0; i < C.stations.length; i++) {
+      if (C.stations[i].rail === 'suburban' || C.stations[i].rail === 'schoen') continue;
       const ratio = CM.Model.stRatio(sd, i, C); if (ratio <= 1) continue;
       const k = DC.sIndex.get(C.stations[i].id); if (k === undefined) continue;
       const sp = this.stPx[k]; if (!sp) continue;
@@ -7222,10 +7224,13 @@
   // 连续点击可能早于下一帧。此时屏幕拾取表仍属于上一份草案，按当前站位投影，避免把已有端点当作空地。
   Renderer.prototype.pickBuildStation = function (sx, sy) {
     const g = this.game, d = g.draft;
+    const stations = (d || g).net.stations;
     if (d ? d.compVer === d.ver && d.compiled === this.drawnC : g.compiled === this.drawnC) {
-      return this.pickStation(sx, sy);
+      const id = this.pickStation(sx, sy);
+      // 市郊站只存在于模拟线网。若与地铁重叠，继续在可编辑车站中拾取。
+      if (!id || stations[id]) return id;
     }
-    const stations = (d || g).net.stations, p = {}, r = U.clamp(this.z * 0.11, 3.2, 9);
+    const p = {}, r = U.clamp(this.z * 0.11, 3.2, 9);
     let best = null, distance = Infinity;
     for (const id in stations) {
       const s = stations[id];

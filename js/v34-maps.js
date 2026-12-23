@@ -132,6 +132,20 @@
     if (m.geo.places) m.geo.places = m.geo.places === places ? m.data.places : normalize(m.geo.places);
   };
   for (const id in MAPS) if (MAPS[id].kind === 'real') normalizePlaceNames(MAPS[id]);
+  // 原始地名留给搜索和地图，建站只使用有中文名称的候选。
+  if (MAPS.be) {
+    const d = MAPS.be.data, labels = d.stationNameRepair?.labels || new Map();
+    d.stationPlaces = [];
+    for (const p of d.places) {
+      if (!/[A-Za-zÄÖÜäöüß]/.test(p[0])) { d.stationPlaces.push(p); continue; }
+      const name = d.stationNameAliases[p[0]];
+      if (name) d.stationPlaces.push([name, ...p.slice(1)]);
+      const old = U.stationLabel(p[0]);
+      if (!labels.has(old)) labels.set(old, []);
+      labels.get(old).push([...p.slice(0,4), name]);
+    }
+    d.stationNameRepair = { revision: 2, labels };
+  }
   // 地图数据指纹：格网、要素数量与名称表；范围修订提高 mapVersion，原范围内的地形校正由 terrainRevision 识别。
   for (const id in MAPS) {
     const m = MAPS[id], G = m.geo;

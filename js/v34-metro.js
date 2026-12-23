@@ -1541,7 +1541,7 @@
     if (!s || !D.places) return [];
     const used = new Set(Object.values(net.stations).filter(function (o) { return o.id !== sid; }).map(function (o) { return o.name; }));
     const out = [], seen = new Set();
-    const cands = D.places.filter(p=>!(D.placeYears?.[p[0]]>(CM.game?.clock.y||CFG.START.y))).map(function (p) { return { n: U.stationLabel(D.stationNameAliases?.[p[0]]||p[0]), d: U.dist(s.x, s.y, p[1], p[2]), kind: p[3] }; }).sort(function (a, b) { return a.d - b.d || a.kind - b.kind; });
+    const cands = (D.stationPlaces || D.places).filter(p=>!(D.placeYears?.[p[0]]>(CM.game?.clock.y||CFG.START.y))).map(function (p) { return { n: U.stationLabel(D.stationNameAliases?.[p[0]]||p[0]), d: U.dist(s.x, s.y, p[1], p[2]), kind: p[3] }; }).sort(function (a, b) { return a.d - b.d || a.kind - b.kind; });
     for (const c of cands) {
       if (c.d > 3.5) break;
       if (!c.n || used.has(c.n) || seen.has(c.n)) continue;
@@ -1552,7 +1552,7 @@
   };
   M.suggestName = function (net, x, y, city) {
     const used = new Set(Object.values(net.stations).map(function (s) { return s.name; }));
-    const cands = D.places.filter(p=>!(D.placeYears?.[p[0]]>(CM.game?.clock.y||CFG.START.y))).map(function (p) { return { n: U.stationLabel(D.stationNameAliases?.[p[0]]||p[0]), d: U.dist(x, y, p[1], p[2]), x: p[1], y: p[2], kind: p[3] }; }).sort(function (a, b) { return a.d - b.d || a.kind - b.kind; });
+    const cands = (D.stationPlaces || D.places).filter(p=>!(D.placeYears?.[p[0]]>(CM.game?.clock.y||CFG.START.y))).map(function (p) { return { n: U.stationLabel(D.stationNameAliases?.[p[0]]||p[0]), d: U.dist(x, y, p[1], p[2]), x: p[1], y: p[2], kind: p[3] }; }).sort(function (a, b) { return a.d - b.d || a.kind - b.kind; });
     for (const c of cands) { if (c.d > 3.2) break; if (!used.has(c.n)) return c.n; }
     const c0 = cands[0];
     if (c0 && c0.d < 7) {
@@ -1593,7 +1593,12 @@
       if (s.v || s.portal || s.tk || s.customName) continue;
       const candidates = repair.labels.get(s.name);
       const match = candidates && candidates.find(function (p) { return U.dist(s.x, s.y, p[1], p[2]) <= 3.2; });
-      if (!match) continue;
+      if (!match) {
+        // 旧版在同名站附近可能自动附加方位。
+        if (D.stationPlaces && /[东西南北]$/.test(s.name) && repair.labels.get(s.name.slice(0, -1))?.some(p => U.dist(s.x, s.y, p[1], p[2]) < 7))
+          s.name = M.suggestName(net, s.x, s.y, city);
+        continue;
+      }
       const replacement = match[4];
       s.name = replacement && !Object.values(net.stations).some(function (other) { return other.name === replacement; }) ? replacement : M.suggestName(net, s.x, s.y, city);
     }
@@ -2138,11 +2143,11 @@
           res.affectedLines.add(lid);
           res.changes.mod.push(line.name + ' · 改建大断面');
           for (const s of segs) if (off.segments[s.id]) {
-            item('upgrade', '大断面轨道改建 ' + line.name, M.trackCost(M.segGeom(draft, s, city), s.type, year, line) * 0.7, s.id);
+            item('upgrade', '大断面轨道改建 ' + line.name, M.trackCost(M.segGeom(draft, s, city), s.type, year, M.sysTrackK(line, s.type)) * 0.7, s.id);
           }
           for (const sid of stSet) if (off.stations[sid] && M.stationLines(off, sid).includes(lid)) {
             const st = draft.stations[sid];
-            item('upgrade', '大断面站台改建 ' + st.name, M.stationCost(M.platType(st, lid), st.size, year, line) * 0.7, sid);
+            item('upgrade', '大断面站台改建 ' + st.name, M.stationCostOf(st, M.platType(st, lid), year) * platformK(st, M.platType(st, lid)) * 0.7, sid);
           }
           res.notes.push(line.name + '：原小断面车辆保留，但不能在改建后的线路运行；报价包含最低服务所需的新车。');
         }

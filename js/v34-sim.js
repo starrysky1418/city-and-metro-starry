@@ -2824,7 +2824,8 @@
             const need = shareNeed && shareNeed[r] != null ? U.clamp(Math.max(shareNeed[r], floor), 1, mc.fMax) : U.clamp(Math.max(mx / (cap * mc.targetLF), floor), 1, mc.fMax), k = 2 * r + d;
             P.needDir[k] = need;
             let f = P.freqDir[k] * 0.55 + need * 0.45;
-            if (fp) { const per = 3600 / Math.max(60, rt.cycleSec); f = fp.manual ? Math.min(mc.fMax, Math.min(fp.manual[d][p], fp.avail[d]) * per) : Math.min(f, mc.fMax, fp.avail[d] * per); }
+            if (fp?.railMin) f = U.clamp(f, fp.railMin, Math.min(mc.fMax, fp.railMax));
+            else if (fp) { const per = 3600 / Math.max(60, rt.cycleSec); f = fp.manual ? Math.min(mc.fMax, Math.min(fp.manual[d][p], fp.avail[d]) * per) : Math.min(f, mc.fMax, fp.avail[d] * per); }
             P.freqDir[k] = f; if (nd === 1) { P.freqDir[k + 1] = f; P.needDir[k + 1] = need; }
           }
           P.freq[r] = nd === 2 ? (P.freqDir[2 * r] + P.freqDir[2 * r + 1]) / 2 : P.freqDir[2 * r];
@@ -3254,6 +3255,9 @@
     const D = { trips: 0, metro: 0, car: 0, timeSum: 0, commTrips: 0, commTime: 0, fare: 0, metroPkm: 0, vkt: 0, carPkm: 0, congNum: 0, congDen: 0, crowdPkm: 0, carKm: 0, carKmW: 0, metroTime: 0, carTime: 0 };
     let ok = true;
     const plan = net && net.R ? this.fleetOf(net) : null;
+    const suburban = net?.C.routes.some(r => r.line.rail === 'suburban');
+    let totalBoards = 0, playerBoards = 0;
+    if (suburban) D.playerPkm = D.playerCrowdPkm = 0;
     for (let p = 0; p < NP; p++) {
       const P = perList[p];
       if (!P || !P.stats) { ok = false; continue; }
@@ -3263,11 +3267,32 @@
       if (net && net.R) {
         for (let r = 0; r < net.R; r++) {
           const rt = net.C.routes[r], fp = plan && plan[r];
+          if (suburban) {
+            let boards = 0;
+            for (const edge of net.boardEdge[r]) boards += P.load[edge] * h * mf;
+            totalBoards += boards;
+            if ((rt.line.rail === 'suburban' || rt.line.rail === 'schoen') && !rt.line.railOwned) continue;
+            playerBoards += boards;
+            // 乘客按全网拥挤选路，运营考核只计算玩家能调度的线路。
+            if (rt.line.rail !== 'suburban' && rt.line.rail !== 'schoen') {
+              const edges = net.rideEdge[r];
+              for (let q = 0; q < edges.length; q++) {
+                const e = edges[q], pkm = P.load[e] * net.eKm[e] * h * mf;
+                D.playerPkm += pkm;
+                if (P.load[e] > Model.dirFreq(P, net, r, q) * (fp?.cap ?? rt.cap)) D.playerCrowdPkm += pkm;
+              }
+            }
+          }
           const svcH = p === 3 ? 5 : h, fd = P.freqDir && P.freqDir.length === 2 * net.R ? P.freqDir[2 * r] + P.freqDir[2 * r + 1] : 2 * P.freq[r];
           const ck = fd * (rt.lenM / 1000) * (fp ? fp.cars : rt.cars) * svcH;
           D.carKm += ck; D.carKmW += ck * (fp ? fp.opsF : 1);
         }
       }
+    }
+    // 联程票款按各运营方上车量分账，沿用社区版规则。
+    if (suburban) {
+      D.grossFare = D.fare;
+      D.fare *= totalBoards ? playerBoards / totalBoards : 0;
     }
     D.ready = ok;
     return this.finishDaily(D, perList[0] && perList[0].stats, net);
@@ -3279,7 +3304,7 @@
     D.cong = D.congDen > 0 ? D.congNum / D.congDen : 1;
     if (am !== undefined) D.congAM = am && am.congDen > 0 ? am.congNum / am.congDen : D.cong;
     D.crowdShare = D.metroPkm > 0 ? D.crowdPkm / D.metroPkm : 0;
-    D.avgFare = D.metro > 0 ? D.fare / D.metro : 0;
+    D.avgFare = D.metro > 0 ? (D.grossFare ?? D.fare) / D.metro : 0;
     D.coverage = net ? net.acc.coverage : 0;
     return D;
   };
@@ -3438,6 +3463,7 @@
   Model.serviceFloor = function (rt, p) {
     const mc = CFG.metro;
     if (!rt) return mc.fMin[p];
+    if (rt.line?.rail === 'suburban') return rt.line.railFreq;
     const ns = rt.stIdx.length, sp = rt.lenM / 1000 / Math.max(1, rt.loop ? ns : ns - 1);
     const fs = U.clamp(1.5 - 0.35 * sp, 0.7, 1.3);          // 平均站距 1 km → 1.15；2.3 km 以上 → 0.7
     const fn = U.clamp(0.82 + ns / 45, 0.85, 1.3);          // 8 站 → 1.0；22 站以上 → 1.3
@@ -3480,7 +3506,7 @@
         const rt = net.C.routes[r], fp = plan[r]; if (!fp) continue;
         const per1 = 3600 / Math.max(60, rt.cycleSec), nd = rt.loop ? 2 : 1;
         for (let d = 0; d < nd; d++) {
-          const k = 2 * r + d, f = fp.manual ? Math.min(mc.fMax, Math.min(fp.manual[d][p], fp.avail[d]) * per1) : Math.min(P.needDir[k] || P.freqDir[k] || Model.serviceFloor(rt, p), mc.fMax, fp.avail[d] * per1);
+          const k = 2 * r + d, f = fp.railMin ? U.clamp(P.needDir[k] || fp.railMin, fp.railMin, Math.min(mc.fMax, fp.railMax)) : fp.manual ? Math.min(mc.fMax, Math.min(fp.manual[d][p], fp.avail[d]) * per1) : Math.min(P.needDir[k] || P.freqDir[k] || Model.serviceFloor(rt, p), mc.fMax, fp.avail[d] * per1);
           if ((P.freqDir[k] > 0) !== (f > 0)) flipped = true;
           P.freqDir[k] = f; if (nd === 1) P.freqDir[k + 1] = f;
         }

@@ -1180,29 +1180,42 @@
         return;
       }
       // 柏林市郊铁路汇总
-      const C = g.compiled, subLines = Object.values(C.net.lines).filter(function (l) { return l.rail === 'suburban'; });
+      const C = g.model.net?.C || g.compiled, boards = g.model.dailyStale ? null : g.model.stDaily?.routeBoard, subLines = Object.values(C.net.lines).filter(function (l) { return l.rail === 'suburban'; });
       const rows = subLines.map(function (L) {
-        let riders = 0, stCount = 0;
+        let riders = 0, stCount = 0, peak = 0, freq = 0;
         const stSet = new Set();
         C.segs.forEach(function (cs) { if (cs.seg.line === L.id) { stSet.add(cs.seg.a); stSet.add(cs.seg.b); } });
         stCount = stSet.size;
-        if (g.model.stDaily && g.model.stDaily.routeBoard) {
-          C.routes.forEach(function (rt, ri) { if (rt.line === L.id) riders += g.model.stDaily.routeBoard[ri] || 0; });
+        if (boards) {
+          C.routes.forEach(function (rt, ri) {
+            if (rt.lineId !== L.id) return;
+            riders += boards[ri] || 0;
+            const m = g.model, net = m.net, P = m.resultsFor('wd').per[0];
+            if (!P?.load || P.load.length !== net.nE) return;
+            const cap = m.capOf(ri, net);
+            net.rideEdge[ri].forEach(function (edge, q) {
+              const f = CM.Model.dirFreq(P, net, ri, q);
+              const lf = CM.Model.sectionLF(P.load[edge], f, cap);
+              if (lf > peak || !freq) { peak = lf; freq = f; }
+            });
+          });
         }
-        return { L: L, stCount: stCount, riders: Math.round(riders) };
+        return { L, stCount, riders: Math.round(riders), peak, freq };
       }).sort(function (a, b) { return b.riders - a.riders; });
       const tot = rows.reduce(function (a, r) { return a + r.riders; }, 0);
       setContent([
-        h('div', { class: 'mc-kpis' }, kpi('市郊铁路日客流', U.fmtPeople(tot), '人次/日'), kpi('市郊铁路线数', String(rows.length), '条干线')),
+        h('div', { class: 'mc-kpis' }, kpi('市郊铁路日客流', boards ? U.fmtPeople(tot) : '计算中', '人次/日'), kpi('市郊铁路线数', String(rows.length), '条干线')),
         h('section', { class: 'mc-card' },
-          h('div', { class: 'mc-card-h' }, h('h3', null, '柏林市郊铁路（S-Bahn）客流'), h('small', null, '可在左下角「图层 → 背景铁路」独立开关显示')),
+          h('div', { class: 'mc-card-h' }, h('h3', null, '柏林市郊铁路（S-Bahn）客流'), h('small', null, '工作日早高峰最拥挤区间 · 未接管线路按需加班')),
           h('div', { class: 'mc-table-wrap' }, h('table', { class: 'mc-table' },
-            h('thead', null, h('tr', null, h('th', null, '线路'), h('th', { class: 'num' }, '站数'), h('th', { class: 'num' }, '日客流'), h('th', null, '运营方'))),
+            h('thead', null, h('tr', null, h('th', null, '线路'), h('th', { class: 'num' }, '站数'), h('th', { class: 'num' }, '日客流'), h('th', { class: 'num' }, '班/小时'), h('th', { class: 'num' }, '满载率'), h('th', null, '运营方'))),
             h('tbody', null, rows.map(function (r) {
               return h('tr', null,
                 h('td', null, h('b', null, r.L.name)),
                 h('td', { class: 'num' }, String(r.stCount)),
-                h('td', { class: 'num' }, U.fmtPeople(r.riders)),
+                h('td', { class: 'num' }, boards ? U.fmtPeople(r.riders) : '—'),
+                h('td', { class: 'num' }, r.freq ? r.freq.toFixed(1) : '—'),
+                h('td', { class: 'num' }, r.freq ? Math.round(r.peak * 100) + '%' : '—'),
                 h('td', null, tag(r.L.railOwned ? ['good', '玩家接管'] : ['muted', '市郊背景运营'])));
             })))))
       ]);
