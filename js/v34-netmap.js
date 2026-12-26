@@ -201,18 +201,25 @@
     return base;
   }
 
-  // 简洁图的站位（v2.7）：交给 NetLayout，线路走八方向、站距基本均匀（见 netlayout.js）
+  // 简洁图的站位（v2.7）：交给 NetLayout，线路走八方向、支持拓扑中心锚点（主轴横平竖直、中心展开、环线对称）
   function straighten(net, lay, base, spacing) {
-    const pos = CM.NetLayout.solve(lay, net, UNIT * 0.9 * spacing);
+    const g = game();
+    const pos = CM.NetLayout.solve(lay, net, UNIT * 0.9 * spacing, {
+      centerId: topoCenter || null,
+      compact: topoCompact,
+      model: g && g.model,
+    });
     base.via = pos.via || null; base.virt = pos.virt || null;   // 两条线实际相交的点（见 netlayout.js crossings）
     base.magnify = pos.warp || null;
+    base.centerId = pos.centerId || null;
+    base.hubs = pos.hubs || [];
     base.snap = new Map();
     for (const sid of lay.st) { const s = net.stations[sid]; base.snap.set(s.x + ',' + s.y, pos.get(sid)); }
   }
 
   // 地理线网中，地形、实际轨道和车站共用等比例投影；不移动岸线或省略小水面。
   // 打开线网图默认先看地理线网（v2.7 玩家反馈：它和实际走向一致），切到线路图后本次游戏内记住
-  let showTerrain = true, geographic = true;
+  let showTerrain = true, geographic = true, topoCenter = '', topoCompact = true;
   function terrainSVG(net, lay, base, boxes) {
     if (!geographic) return '';
     const Geo = CM.Geo, city = game() && game().city;
@@ -1149,7 +1156,7 @@
     const sc = Math.min(2, 7000 / Math.max(W, H));                     // 线网的缩放：图上 1 个单位 = sc 像素
     const b = sc * U.clamp(Math.max(W, H) / 1500, 1, 2.4), ub = b / sc;   // 排版单位（像素）与它在线网单位里的大小
     const pad = 64 * b, f = function (v) { return (+v).toFixed(1); }, E = U.esc;
-    const lines = M.sortIds(Object.keys(net.lines)).map(function (lid) { return { id: lid, L: net.lines[lid], tp: M.lineTopo(net, lid) }; }).filter(function (o) { return o.tp.topo !== 'empty'; });
+    const lines = M.sortLineIds(net, Object.keys(net.lines)).map(function (lid) { return { id: lid, L: net.lines[lid], tp: M.lineTopo(net, lid) }; }).filter(function (o) { return o.tp.topo !== 'empty'; });
     const KM = lineKm(g);
     let nSt = 0; for (const id in net.stations) if (!net.stations[id].v && M.stationLines(net, id).length) nSt++;
     const ctx = document.createElement('canvas').getContext('2d');
@@ -1302,7 +1309,7 @@
     root.innerHTML = '';
     root.appendChild(h('style', { html: mapCSS() }));
     const chips = h('div', { class: 'nm-chips' }), KM = lineKm(g);
-    for (const lid of M.sortIds(Object.keys(net.lines))) {
+    for (const lid of M.sortLineIds(net, Object.keys(net.lines))) {
       const L = net.lines[lid], tp = M.lineTopo(net, lid);
       if (tp.topo === 'empty') continue;
       chips.appendChild(h('button', { class: 'nm-chip', 'data-id': lid, 'data-silent': '1', 'data-tip': M.TOPO_NAME[tp.topo] + ' · 点击突出显示', onclick: function () { focus = focus === lid ? null : lid; applyFocus(); } }, h('span', { class: 'swatch', style: { background: AX.line(L) } }), L.name, h('span', { class: 'nm-chip-n muted' }, tp.stations.length + ' 站 · ' + kmText(KM.get(lid)))));
@@ -1314,6 +1321,16 @@
     const head = h('div', { class: 'stats-head nm-head' }, h('span', { class: 'badge b-blue' }, CM.icon('network')),
       h('div', { class: 'nm-heading' }, h('h2', null, (CM.DATA.city || '') + '地铁线网'), h('div', { class: 'tiny muted' }, g.clock.y + ' 年 ' + g.clock.m + ' 月')),
       h('div', { class: 'seg-ctl sm nm-mode', 'aria-label': '线路图布局' }, [[true, '地理线网'], [false, '线路图']].map(function (o) { return h('button', { class: geographic === o[0] ? 'on' : '', 'data-mode': o[0] ? 'geographic' : 'schematic', 'aria-pressed': geographic === o[0] ? 'true' : 'false', 'data-silent': '1', onclick: function () { if (geographic !== o[0]) { geographic = o[0]; CM.Sound && CM.Sound.play('soft'); render(); } } }, o[1]); })),
+      !geographic ? (function () {
+        const hubs = CM.NetLayout && CM.NetLayout.rankHubs ? CM.NetLayout.rankHubs(layout(net, walkTransfers(net, g)), net, g.model) : [];
+        if (topoCenter && !net.stations[topoCenter]) topoCenter = '';
+        const autoName = hubs[0] ? hubs[0].name : '自动';
+        const sel = h('select', { class: 'nm-center-sel', 'aria-label': '拓扑中心站', 'data-tip': '选定拓扑中心站：穿过中心的干线自动横平竖直，中心区展开、郊区适度压缩', style: { height: '28px', fontSize: '12px', padding: '0 6px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--panel)', color: 'var(--ink)' }, onchange: function (e) { topoCenter = e.target.value; render(); } },
+          h('option', { value: '', selected: !topoCenter ? true : null }, '中心：自动（' + autoName + '）'),
+          hubs.slice(0, 15).map(function (hb) { return h('option', { value: hb.id, selected: topoCenter === hb.id ? true : null }, hb.name + '（' + hb.nLines + '线）'); }));
+        const cmpBtn = h('button', { class: 'btn sm ' + (topoCompact ? 'primary' : 'ghost'), 'data-silent': '1', 'data-tip': topoCompact ? '官方拓扑：中心展开、主轴横平竖直、环线对称（点击切回等比八方向）' : '等比八方向：保持原站距比例（点击开启中心展开与主轴横平竖直）', onclick: function () { topoCompact = !topoCompact; CM.Sound && CM.Sound.play('soft'); render(); } }, topoCompact ? '展开中心' : '等比缩放');
+        return h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, hubs.length ? sel : null, cmpBtn);
+      })() : null,
       hasDraft ? h('div', { class: 'seg-ctl sm' }, [[false, '正式网络'], [true, '含草案']].map(function (o) { return h('button', { class: useDraft === o[0] ? 'on' : '', 'data-silent': '1', onclick: function () { if (useDraft !== o[0]) { useDraft = o[0]; focus = null; render(); } } }, o[1]); })) : null,
       h('div', { class: 'grow' }),
       h('button', { class: 'btn sm nm-replay', 'aria-label': '成长回放', 'data-tip': '从第一条线开始回放线网的成长，线路随时代平滑变化', disabled: (!nLines && !hasHistory(g)) || useDraft, onclick: function () { if (CM.NetReplay) CM.NetReplay.start(API); } }, CM.icon('play'), '成长回放'),
@@ -1357,7 +1374,7 @@
       if (CM.NetReplay) CM.NetReplay.stop(true);
       ui = u;
       const g = game();
-      if (g && g.id !== openedGameId) { openedGameId = g.id; focus = null; useDraft = false; }
+      if (g && g.id !== openedGameId) { openedGameId = g.id; focus = null; useDraft = false; topoCenter = ''; }
       if (!root) { root = h('div', { id: 'netmap', class: 'hidden' }); document.getElementById('app').appendChild(root); }
       root.classList.remove('hidden');
       fresh = true;

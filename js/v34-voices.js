@@ -118,6 +118,10 @@
     const fresh = [];
     C.stations.forEach(function (s, i) { const st = g.net.stations[s.id]; if (st && st.built && ym - U.ymIndex(st.built[0], st.built[1]) <= 6 && C.serviced[i]) fresh.push(i); });
     fresh.sort(function (a, b) { return (sd ? sd.inn[b] : 0) - (sd ? sd.inn[a] : 0); });
+    if (CM.DATA.cityLink?.frontier) {
+      const stop = fresh.map(i => C.stations[i]).find(s => CM.CityLink.valid(g.city,s));
+      if (stop) post('good', 'newst', stop.name + '站可以接驳去' + CM.DATA.cityLink.name + '了，跨城上班又多了个选择！', 4000, { station: stop.id }, ['城际'], stop.name);
+    }
     for (const i of fresh.slice(0, 3)) { const s = C.stations[i]; post('good', 'newst', fill(say(SAY.newst, hash(s.id) + ym), { s: s.name }), sd ? sd.inn[i] : 2000, { station: s.id }, ['新站'], s.name, null, ['newst', { s: s.name }], { s: s.name, flow: sd ? sd.inn[i] + sd.out[i] : 0, lines: lineNames(i) }); }
     // 自建换乘通道与口岸等较长的步行换乘
     const xs = acc.transfers.filter(function (t) { return t.a < t.b && t.m > 250; }).sort(function (a, b) { return b.m - a.m; });

@@ -5,7 +5,7 @@
   const h = U.h, ic = CM.icon;
   const snd = function (name) { if (CM.Sound) CM.Sound.play(name); };
   const LEVEL = ['入门', '普通', '进阶', '挑战'];
-  const REGION_ORDER = ['中国内地', '中国香港', '中国台湾', '日本', '新加坡', '法国', '英国', '美国', '澳大利亚', '虚构'];
+  const REGION_ORDER = ['中国内地', '中国香港', '中国台湾', '日本', '韩国', '新加坡', '法国', '英国', '德国', '俄罗斯', '美国', '澳大利亚', '虚构'];
 
   // 公告是否已读（本机记录；无法访问本地存储时视为已读，不打扰）
   const NEWS_KEY = 'starry34.newsSeen';
@@ -130,7 +130,7 @@
     };
     const title = CM.I18n && CM.I18n.get() === 'en' ? h('h1', { class: 'start-title' }, '城市与地铁') : h('h1', { class: 'start-title' }, '城市', h('span', { class: 'yu' }, '与'), '地铁');
     const wrap = h('div', { class: 'start-wrap' },
-      title, h('div', { class: 'starry-edition' }, 'STARRY 社区修改版 · 2.2.2'), h('div', { html: TITLE_DECO }),
+      title, h('div', { class: 'starry-edition' }, 'STARRY 社区修改版 · 2.3'), h('div', { html: TITLE_DECO }),
       h('div', { class: 'start-menu' },
         saveNote(),
         btn('play', '开始游戏', function () { self.showMapSelect(null, 'fwd'); }, { primary: true, sub: '选择地图（2D / 3D 同局切换）' }),
@@ -143,7 +143,7 @@
         h('a', { href: 'https://city-and-metro.pages.dev', target: '_blank', rel: 'noopener noreferrer' }, '原版网址'), ' · ',
         h('a', { href: 'https://b23.tv/H18TUXD', target: '_blank', rel: 'noopener noreferrer' }, '原作者视频'), ' · ',
         h('a', { href: 'LICENSE.txt', target: '_blank', rel: 'noopener' }, '© 2026 VinsonFung · 仅限非商业使用'), h('br'),
-        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.2.2 / 引擎 v' + CFG.GAME_VERSION));
+        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.3 / 引擎 v' + CFG.GAME_VERSION));
     // 右上角：公告、社区 B站视频入口与深浅主题切换。
     const news = h('button', { class: 'corner-btn' + (newsSeen() ? '' : ' dot'), 'data-tip': '更新公告', 'aria-label': '更新公告', onclick: function () { self.showNews(function () { self.showStart(); }); } }, ic('megaphone'));
     const bili = h('a', { class: 'corner-btn', href: 'https://www.bilibili.com/video/BV1dnWU6xECS/', target: '_blank', rel: 'noopener noreferrer', 'data-tip': '社区版 B站视频', 'aria-label': '社区版 B站视频' }, ic('bilibili'));
@@ -156,7 +156,7 @@
   // ======================== 选择地图 ========================
   UI.prototype.showMapSelect = function (selId, tr) {
     const self = this, all = [], added = new Set();
-    const variants = { cd: ['cd', 'cd2010'], sg: ['sg', 'sg1985'], ny: ['ny', 'ny1990'], tj:['tj','tj2004'], cq:['cq','cq2004'], qd:['qd','qd2010'] };
+    const variants = { cd: ['cd', 'cd2010'], sg: ['sg', 'sg1985'], ny: ['ny', 'ny1990'], tj:['tj','tj2004'], cq:['cq','cq2004'], qd:['qd','qd2010'], su: ['su', 'su2000'] };
     const cardOf = function (id) { return Object.keys(variants).find(function (k) { return variants[k].includes(id); }) || id; };
     const scenariosOf = function (id) { return (variants[cardOf(id)] || [id]).filter(function (k) { return CM.MAPS[k]; }); };
     const linked = id => CM.MAPS[id].data.cityLink?.map;
@@ -212,10 +212,10 @@
     };
     all.forEach(function (id, k) {
       const other = CM.MAPS[linked(id)];
-      const mp = CM.MAPS[id], n = CM.Save.list(id).length;
+      const mp = CM.MAPS[id], n = scenariosOf(id).reduce(function (sum, sid) { return sum + CM.Save.list(sid).length; }, 0);
       const badge = mp.tutorial ? h('span', { class: 'ms2-flag' }, '教程')
         : mp.data.juris?.open ? h('span', { class: 'ms2-flag twin' }, '双城')
-        : other ? h('span', { class: 'ms2-flag link', 'data-tip': '与' + other.name + '口岸相连' }, '口岸') : null;
+        : other ? h('span', { class: 'ms2-flag link', 'data-tip': mp.data.cityLink?.frontier ? '沿市界自由接驳' + other.name : '与' + other.name + '口岸相连' }, mp.data.cityLink?.frontier ? '城际' : '口岸') : null;
       const it = h('button', { class: 'ms2-item', role: 'option', 'data-id': id, style: { animationDelay: (0.03 * Math.min(k, 8)) + 's' }, onclick: function () { pick(id); }, ondblclick: function () { pick(id); goPrimary(); } },
         h('span', { class: 'ms2-thumb' }, CM.thumbInto(h('img', { alt: '' }), id, theme), badge),
         h('span', { class: 'ms2-it' },
@@ -313,10 +313,10 @@
       const eraSwitch = scList.length > 1 ? h('div', { class: 'row', style: { gap: '6px', margin: '8px 0 2px', flexWrap: 'wrap' } },
         scList.map(function (sid) {
           const sm = CM.MAPS[sid];
-          return h('button', { class: 'btn sm' + (sid === sel ? ' primary' : ''), onclick: function () { sel = sid; self._mapSel = sid; buildStage(); } }, sm.cfg.START.y + ' 年剧本');
+          return h('button', { class: 'btn sm' + (sid === sel ? ' primary' : ''), onclick: function () { if (sel === sid) return; sel = sid; snd('soft'); drawStage(); } }, sm.cfg.START.y + ' 年剧本');
         })) : null;
       poster = h('div', { class: 'ms2-poster' },
-        CM.thumbInto(h('img', { alt: '' }), sel, theme),
+        CM.thumbInto(h('img', { alt: '' }), cardOf(sel), theme),
         h('div', { class: 'ms2-ptx' },
           h('div', { class: 'msel-kicker' }, h('span', null, mp.region || ''), h('i'), h('span', null, y0 + ' 年起'), h('i'), h('span', null, mp.kind === 'fictional' || mp.tutorial ? '虚构城市' : '真实地理')),
           h('h2', null, mp.title || mp.name),
@@ -365,7 +365,8 @@
     let first = true;
     const drawStage = function () {
       self._mapSel = sel;
-      for (const id in items) { items[id].classList.toggle('on', id === sel); items[id].setAttribute('aria-selected', id === sel ? 'true' : 'false'); }
+      const cid = cardOf(sel);
+      for (const id in items) { items[id].classList.toggle('on', id === cid); items[id].setAttribute('aria-selected', id === cid ? 'true' : 'false'); }
       const nd = buildStage();
       if (!first) nd.classList.add('swap-in');
       stage.replaceChildren(nd);
@@ -375,7 +376,7 @@
       if (sel === id) return;
       sel = id; if (!quiet) snd('soft');
       drawStage();
-      const it = items[id]; if (it && it.scrollIntoView) it.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const it = items[cardOf(id)]; if (it && it.scrollIntoView) it.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
 
     const rail = h('aside', { class: 'ms2-rail' },

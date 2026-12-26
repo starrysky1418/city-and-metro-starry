@@ -13,6 +13,7 @@
     this.lineChoice = 'new';
     this.newLineColor = null; this.newLineSpeed = null; this.newLineSys = null;   // newLineSys：新线路的制式（v3.6，CFG.systems）
     this.curveMode = CM.Settings.get('curveMode') === 'pass' ? 'pass' : 'smooth';   // 绘线线形（v2.1）
+    this.autoOffset = CM.Settings.get('autoPlatOffset') !== false;   // 绘线经过换乘站时是否自动偏移站台避开 S 弯
     this.chain = null; this.bends = []; this.pointMode = '';
     this.cursor = null; this.hover = null; this.hint = null; this.meas = { pts: [], done: false };
     this.ptr = null; this.drag = null;
@@ -369,8 +370,13 @@
       }
       cx = S.x; cy = S.y;
     }
-    const chk = S ? { ok: true } : M.checkSite(g.city, cx, cy, this.buildType, this.siteOpt());
+    const cross = !S && this.tool === 'line' && this.intercityPlan({ x: cx, y: cy });
+    const chk = cross ? { ok: !cross.error, msg: cross.error } : S ? { ok: true } : M.checkSite(g.city, cx, cy, this.buildType, this.siteOpt());
     Object.assign(d, { c: { x: cx, y: cy }, a: a, pl: pl, cars: cars, half: half, snapSt: snapSt || null, ok: chk.ok });
+    if (cross) {
+      this.hint = { title: '建设跨城连接', lines: [cross.error || '松开后确认市界接驳位置'], bad: !chk.ok };
+      this.ui.setTooltip(this.hint, sx, sy); return;
+    }
     const lines = [], head = Math.round(((a / deg) % 180 + 180) % 180);
     if (S && this.tool !== 'line') lines.push('这里已有车站（车站最小间距 ' + CFG.metro.minSpacingM + ' m），松开选中这座车站');
     else if (S) {
@@ -794,7 +800,14 @@
     const q = R.P(x, y, h), w = tag(ctx, q.x, q.y + 22, name, bad ? 'rgba(214,48,49,0.92)' : 'rgba(31,42,58,0.88)');
     this.tagRect = { x0: q.x - w / 2 - 4, y0: q.y + 7, x1: q.x + w / 2 + 4, y1: q.y + 37 };   // 悬停提示避开这块（UI.placeTip）
   };
+  Tools.prototype.intercityPlan = function (w, st, seg, mod, bend) {
+    if (!CM.DATA.cityLink?.frontier || st || seg || mod || bend || w.intercity || w.portal) return null;
+    const net = this.net();
+    return CM.CityLink.plan(this.game(), net, net.stations[this.chain], this.bends, w, this.buildType, this.siteOpt(), Math.max(0.18, Math.min(1.2, 12 / (this.R.z || 12))));
+  };
   Tools.prototype.linePreviewTip = function (w, st, seg, mod, bend) {
+    const cross = this.intercityPlan(w, st, seg, mod, bend);
+    if (cross) return { title: '建设跨城连接', lines: [cross.error || ('点击在市界接驳' + CM.DATA.cityLink.name + (cross.linked ? '，已对准邻城接驳点' : ''))] };
     if (bend) return this.chain ? { title: '添加转弯点', lines: ['点击放置转弯点，再连接下一站或虚拟节点'] } : { title: '请先选择或放置起点车站，再添加转弯点', lines: [] };
     const g = this.game(), net = this.net();
     if (!this.chain) {
@@ -838,6 +851,8 @@
       const angle = s.ax != null && !s.axAuto ? s.ax : Math.atan2(q[1] - p[1], q[0] - p[0]);
       transferPreview(lines, net, s, this.lineChoice, Ls, ty, angle, platformDirs(net, s));
     }
+    if (pv.autoOff) lines.push('经过「' + A.name + '」时本线站台将自动偏移约 ' + Math.round(pv.autoOff.distM) + ' m（底部可切「锁站心」或按住 Alt）');
+    else if (pv.autoOffLocked) lines.push('经过「' + A.name + '」已锁定站心（正下方/十字，原拟偏移约 ' + Math.round(pv.autoOffLocked.distM) + ' m）');
     if (geo.hillM > 1 && ty !== 'underground') { lines.push('经过山地风景区：仅可地下穿越'); bad = true; }
     if (!pv.host && (geo.herM > 1 || geo.guardM > 1)) { if (ty !== 'underground') { lines.push((geo.herHit && geo.herHit[3] === 2 ? '经过「' : '经过历史城区「') + (geo.herHit ? geo.herHit[2] : '') + '」：只能走地下'); bad = true; } else lines.push((geo.herHit && geo.herHit[3] === 2 ? '穿过「' : '穿过历史城区「') + (geo.herHit ? geo.herHit[2] : '') + '」' + U.fmtKm((geo.herM || 0) + (geo.guardM || 0)) + '：隧道要避开古建基础，造价已提高'); }
     if (envT + envS > 0) lines.push(this.envNote(envT ? geo.hillM : 0, envT + envS, envS > 0));
@@ -876,24 +891,36 @@
     const host = this.coHostFor(stId);
     // 已建车站接新区段时站台方向保持不变，预览与确认后的线形一致（见 lineClick）。在副本上设定，不改草案
     if (!host) for (const sid of [this.chain, stId]) if (sid && net.stations[sid]) { stations[sid] = Object.assign({}, net.stations[sid]); M.lockPlatform(proxy, g.net, sid, lid); }
+    const nextCtrl = this.bends.length ? this.bends[0] : end;
+    const candOff = !host && !M.isShared(A, lid) && !M.isStacked(A, lid) ? this.calcAutoOffset(net, g.net, this.chain, lid, nextCtrl) : null;
+    const allowOff = this.autoOffset !== this.keys.has('Alt');
+    const autoOff = allowOff ? candOff : null, autoOffLocked = !allowOff ? candOff : null;
+    if (autoOff && stations[this.chain]) {
+      stations[this.chain].po = Object.assign({}, stations[this.chain].po || {});
+      M.setPlatOffset(stations[this.chain], lid, autoOff.dx, autoOff.dy);
+    } else if (autoOffLocked && stations[this.chain] && stations[this.chain].po && stations[this.chain].po[lid]) {
+      stations[this.chain].po = Object.assign({}, stations[this.chain].po);
+      delete stations[this.chain].po[lid];
+    }
     const hp = host ? (host.pts || []).map(function (p) { return [p[0], p[1]]; }) : null;
     const seg = { id: '__tmp', line: lid, a: this.chain, b: '__end', pts: host ? (host.a === this.chain ? hp : hp.reverse()) : this.bends, type: host ? host.type : this.buildType, curve: host ? host.curve : (this.curveMode === 'smooth' ? 'arc' : undefined) };
     const ctrl = M.segControl(proxy, seg);
     const geo = M.geomFromControl(ctrl, seg.type, g.city);
     // 车站处转角
     let turn = 0;
+    const P0 = M.platPt(stations[this.chain] || A, lid);
     const own = M.adjCtrl(proxy, seg, this.chain);
-    let dx = own[0] - A.x, dy = own[1] - A.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    let dx = own[0] - P0[0], dy = own[1] - P0[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
     let best = 180, any = false;
     for (const id in net.segments) {
       const o = net.segments[id];
       if (o.line !== lid || (o.a !== this.chain && o.b !== this.chain)) continue;
       const p = M.adjCtrl(net, o, this.chain);
-      let ox = p[0] - A.x, oy = p[1] - A.y; const ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol;
+      let ox = p[0] - P0[0], oy = p[1] - P0[1]; const ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol;
       best = Math.min(best, 180 - Math.acos(U.clamp(dx * ox + dy * oy, -1, 1)) * 180 / Math.PI); any = true;
     }
     if (any) turn = best;
-    return { geo: geo, turn: turn, host: host };
+    return { geo: geo, turn: turn, host: host, autoOff: autoOff, autoOffLocked: autoOffLocked };
   };
 
   // 换乘通道：先后选择两座车站，符合距离限制的通道进入草案
@@ -1053,8 +1080,24 @@
   Tools.prototype.lineClick = function (w, st, seg, mod, bend) {
     const g = this.game(), ui = this.ui, self = this;
     this.fitSysType();   // 制式限定建设方式（v3.6）
-    const opts = this.stationOpts(w);
     this.syncDraft();
+    const cross = this.intercityPlan(w, st, seg, mod, bend);
+    if (cross) {
+      if (cross.error) { ui.toast(cross.error, 'info'); return; }
+      const name = CM.DATA.cityLink.name, chain = this.chain, platform = this.platOpts;
+      ui.confirm('建设跨城连接', (cross.linked ? '已对准' + name + '的接驳点。' : '') +
+        (cross.existing ? '沿用接驳站「' + cross.existing.name + '」。' : '在市界本侧设接驳站，按普通车站和实际轨道计费。') +
+        '确认建设并开通后可承接往返' + name + '的客流。两城独立运营。', '加入草案', function () {
+        if (self.game() !== g || self.chain !== chain || !CM.CityLink.enabled(g)) return;
+        self.bends = self.bends.slice(0, cross.n);
+        const prior = self.platOpts;
+        try { self.platOpts = platform; self.lineClick(cross.site, cross.existing?.id || null, null, false, false); }
+        finally { self.platOpts = prior; }
+      }, false, 'bridge');
+      return;
+    }
+    const opts = this.stationOpts(w);
+    if (w.intercity) opts.intercity = w.intercity;
     // 线路选择框打开时直接在地图上继续点击：按当前（默认）选择继续绘制
     if (ui.linePicker && !mod) ui.closeLinePicker();
     if (bend) {
@@ -1127,7 +1170,7 @@
       // 各线站台位置（v4.1）：共线运营沿用对方线路在两端的站台；新线从一座已有其他线路的换乘站继续往前画时，
       // 本线站台放到前后两段顺路经过的地方（车站点投影到前后控制点的连线上，300 m 以内），不再为了穿过车站点绕出 S 弯
       if (host) [from, to].forEach(function (sid, i) { const s0 = net.stations[sid], o = s0 && s0.po && s0.po[host.line]; if (o && !served[i]) M.setPlatOffset(s0, lid, o[0], o[1]); });
-      else if (!M.isShared(net.stations[from], lid)) self.autoPlatOffset(net, g.net, from, lid, res.id);
+      else if (!M.isShared(net.stations[from], lid) && !M.isStacked(net.stations[from], lid)) self.autoPlatOffset(net, g.net, from, lid, res.id);
       // 平滑模式的新区段用圆弧线形（v2.6.1）；共线运营沿用既有轨道的线形。已建车站的站台方向保持不变，既有线路不会被带歪
       const newCurve = host ? host.curve : (self.curveMode === 'smooth' ? 'arc' : undefined);
       if (newCurve) net.segments[res.id].curve = newCurve;
@@ -1163,6 +1206,19 @@
     if (tp.topo === 'loop') { ui.toast(net.lines[r.lid].name + ' 已形成环线', 'good'); this.chain = null; this.lineLock = false; }
     ui.renderToolOpts();
   };
+  // 计算绘线经过换乘站时拟触发的自动偏移（供预览与实际落笔共用）
+  Tools.prototype.calcAutoOffset = function (net, off, sid, lid, nextCtrl) {
+    const S = net.stations[sid]; if (!S || M.isVirt(S) || !lid || lid === '__new') return null;
+    if (!M.stationLines(net, sid).some(function (l) { return l !== lid; })) return null;
+    if (off.stations[sid] && M.stationLines(off, sid).indexOf(lid) >= 0) return null;
+    const mine = []; for (const id in net.segments) { const s = net.segments[id]; if (s.line === lid && (s.a === sid || s.b === sid)) mine.push(s); }
+    if (mine.length !== 1) return null;
+    const p = M.adjCtrl(net, mine[0], sid), q = nextCtrl, vx = q[0] - p[0], vy = q[1] - p[1], L2 = vx * vx + vy * vy; if (L2 < 1e-6) return null;
+    const tt = ((S.x - p[0]) * vx + (S.y - p[1]) * vy) / L2; if (tt < 0.1 || tt > 0.9) return null;
+    const ox = p[0] + vx * tt - S.x, oy = p[1] + vy * tt - S.y, d = Math.hypot(ox, oy);
+    if (d < 10 / CFG.CELL_M || d > M.platOffMax()) return null;
+    return { dx: ox, dy: oy, distM: d * CFG.CELL_M, dir: Math.atan2(vy, vx) };
+  };
   // 结束本次绘线（草案保留）；下次起点重新自动选择线路
   Tools.prototype.autoPlatOffset = function (net, off, sid, lid, segId) {
     const S = net.stations[sid]; if (!S || M.isVirt(S)) return;
@@ -1172,6 +1228,7 @@
     const segNew = net.segments[segId]; if (mine.length !== 2 || !segNew) return;
     const segOld = mine[0] === segNew ? mine[1] : mine[0];
     if (S.po && S.po[lid]) { delete S.po[lid]; if (!Object.keys(S.po).length) delete S.po; }   // 先按车站点取两侧控制点
+    if (this.autoOffset === this.keys.has('Alt')) return;   // 锁定站心（或按住 Alt 反转）时不自动偏移
     const p = M.adjCtrl(net, segOld, sid), q = M.adjCtrl(net, segNew, sid), vx = q[0] - p[0], vy = q[1] - p[1], L2 = vx * vx + vy * vy; if (L2 < 1e-6) return;
     const tt = ((S.x - p[0]) * vx + (S.y - p[1]) * vy) / L2; if (tt < 0.1 || tt > 0.9) return;
     const ox = p[0] + vx * tt - S.x, oy = p[1] + vy * tt - S.y;
@@ -1323,6 +1380,7 @@
         const s = net.stations[d.id];
         if (s) {
           if (M.isShared(s, d.line)) delete s.xp;
+          if (M.isStacked(s, d.line)) delete s.xs;
           M.setPlatOffset(s, d.line, w.x - s.x, w.y - s.y);
         }
         return;
@@ -1333,6 +1391,7 @@
         let a = Math.atan2(w.y - P0[1], w.x - P0[0]);
         if (!shift) a = Math.round(a / (Math.PI / 36)) * (Math.PI / 36);
         if (M.isShared(s, d.line)) delete s.xp;
+        if (M.isStacked(s, d.line)) delete s.xs;
         if (d.line != null) M.setPlatformDir(net, d.id, d.line, a);
         else { s.ax = (a % Math.PI + Math.PI) % Math.PI; delete s.axAuto; }
         return;
@@ -1652,6 +1711,30 @@
       ctx.beginPath(); geo.pts.forEach(function (p, i) { const q = R.P(p[0], p[1], hb); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.stroke();
       ctx.strokeStyle = this.hint && this.hint.bad ? AX.color('#d63031') : col; ctx.lineWidth = R.lineWidthPx(); ctx.setLineDash([8, 6]); ctx.lineDashOffset = -R.time * 20;
       ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      // 预览自动偏移后的站台虚影与距离提示
+      if (pv0.autoOff) {
+        const A0 = net.stations[this.chain], ao = pv0.autoOff, ah = R.trackH(M.platType(A0, lid));
+        const pC = R.P(A0.x, A0.y, ah), pO = R.P(A0.x + ao.dx, A0.y + ao.dy, ah);
+        const half = M.platHalfOf(A0), ca = Math.cos(ao.dir), sa = Math.sin(ao.dir);
+        const p1 = R.P(A0.x + ao.dx - ca * half, A0.y + ao.dy - sa * half, ah);
+        const p2 = R.P(A0.x + ao.dx + ca * half, A0.y + ao.dy + sa * half, ah);
+        ctx.save();
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.7; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pC.x, pC.y); ctx.lineTo(pO.x, pO.y); ctx.stroke();
+        ctx.setLineDash([]); ctx.lineCap = 'butt';
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.globalAlpha = 0.85; ctx.lineWidth = Math.max(9, R.lineWidthPx() + 5);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(6, R.lineWidthPx() + 2);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        ctx.globalAlpha = 1;
+        const txt = '自动偏移约 ' + Math.round(ao.distM) + ' m';
+        ctx.font = '600 11px system-ui, sans-serif';
+        const tw = ctx.measureText(txt).width + 12, tx = pO.x, ty = pO.y - 18;
+        ctx.fillStyle = 'rgba(30,41,59,0.88)';
+        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(tx - tw / 2, ty - 10, tw, 19, 9); else ctx.rect(tx - tw / 2, ty - 10, tw, 19); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, tx, ty - 0.5);
+        ctx.restore();
+      }
       // 预览线形中弯道过急的部分直接标红（v2.3），与确认建设时的检查一致
       for (const run of M.tightStretch(geo, this.drawMinRadius()).stretch) { polyPath(ctx, R, run, hb); ctx.strokeStyle = 'rgba(214,48,49,0.95)'; ctx.lineWidth = R.lineWidthPx() + 2; ctx.stroke(); }
       for (const b of this.bends) { const q = R.P(b[0], b[1], hb); ctx.fillStyle = '#fff'; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }

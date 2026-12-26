@@ -444,7 +444,7 @@
     'zDest', 'zDestM', 'fIn', 'fInM', 'fOut', 'fOutM', 'fP', 'fPM', 'DS', 'choices', 'chW', 'zBgR', 'zBgF', 'bgDS', 'bgS'];
   const OD_FIXED = ['Z', 'NZ', 'B', 'odStart', 'odDest', 't0', 't1', 't2', 't3', 't4', 't5', 'hostZ', 'nx', 'ny', 'kmPerCell', 'blocks', 'pkO', 'pkR', 'ckR'];
   const OD_MOVE = { gtS: 1, tmS: 1, kmS: 1 };
-  const OD_INPUT = ['N', 'co', 'cr', 'facW', 'facWe', 'odOk', 'skT', 'skK', 'zJ', 'cpk', 'park', 'vot', 'carAccess',
+  const OD_INPUT = ['N', 'co', 'cr', 'facW', 'facWe', 'borderStart', 'borderO', 'borderR', 'odOk', 'skT', 'skK', 'zJ', 'cpk', 'park', 'vot', 'carAccess',
     'walkW', 'occ', 'theta', 'fareFlat', 'fareKm0', 'fareStep', 'fareInc', 'fareCap', 'fareTab', 'bayZone', 'bgShare', 'bgSpeed', 'bgWait', 'bgFare', 'roadKeep', 'bgRoad', 'bgSlow', 'accOk', 'gtS', 'tmS', 'kmS', 'perMin', 'capSh', 'capLz', 'habit', 'habAsc', 'mAsc', 'feeder', 'habLite', 'hubAsc', 'hubFeed', 'hubEligible',
     'bgNB', 'bgG', 'bgA', 'bgF', 'bgKM', 'bgZs', 'bgZg', 'bgZt', 'bgMax', 'stTheta', 'stGap'];
   function odWorkerMain() {
@@ -729,7 +729,7 @@
       v = t2[k]; if (v) { const a = v * co[2] * fw, b = v * cr[2] * fw; cO[2] = a; cR[2] = b; F1 += a; F2 += b; } else { cO[2] = 0; cR[2] = 0; }
       v = t3[k]; if (v) { const a = v * co[3] * fw, b = v * cr[3] * fw; cO[3] = a; cR[3] = b; F1 += a; F2 += b; } else { cO[3] = 0; cR[3] = 0; }
       v = t4[k]; if (v) { const a = v * co[4] * fw, b = v * cr[4] * fw; cO[4] = a; cR[4] = b; F1 += a; F2 += b; } else { cO[4] = 0; cR[4] = 0; }
-      v = t5[k]; if (v) { const a = v * co[5] * fw, b = v * cr[5] * fw; cO[5] = a; cR[5] = b; F1 += a; F2 += b; } else { cO[5] = 0; cR[5] = 0; }
+      v = t5[k]; if (v) { const cross = j >= K.borderStart, a = v * (cross ? K.borderO : co[5]) * fw, b = v * (cross ? K.borderR : cr[5]) * fw; cO[5] = a; cR[5] = b; F1 += a; F2 += b; } else { cO[5] = 0; cR[5] = 0; }
       for (let dir = 0; dir < 2; dir++) {
         const isOut = dir === 0, o = isOut ? i : j, d = isOut ? j : i, F0 = isOut ? F1 : F2, comp = isOut ? cO : cR;
         if (F0 <= 0) continue;
@@ -1416,10 +1416,11 @@
 
   // ---------------- 重要设施节点 ----------------
   // 运营中的重要设施作为独立的目的地节点（编号 Z + k）：位置、场地格与步行接驳单独计算；道路行程按所在小区计算
-  Model.prototype.buildFacNodes = function () {
+  Model.prototype.buildFacNodes = function (C) {
     const city = this.city, Z = this.Z, Fac = CM.Fac;
     const all = Fac ? Fac.list(city) : [];
     const list = all.filter(function (f) { return Fac.active(f, this.year, city); }, this);
+    if (CM.DATA.cityLink?.frontier) list.push(...CM.CityLink.nodes(city, C || this.net?.C, this.year));
     const F = list.length, NZ = Z + F;
     const hostZ = new Int32Array(NZ), nx = new Float32Array(NZ), ny = new Float32Array(NZ), reach = new Float32Array(F);
     for (let z = 0; z < Z; z++) hostZ[z] = z;
@@ -1471,9 +1472,9 @@
   // ---------------- 小区与需求 ----------------
   // 小区汇总：人口、岗位；普通设施的分目的吸引量（上学、购物、医疗、休闲，按用地与人口估算）；枢纽接驳的城市端权重。
   // 地标类重要设施的场地格不计入小区吸引（由设施节点单独吸引），避免重复计算
-  Model.prototype.buildZones = function () {
+  Model.prototype.buildZones = function (C) {
     const city = this.city, LU = CM.LU, Z = this.Z;
-    const fn = this.buildFacNodes(), excl = fn.excl;
+    const fn = this.buildFacNodes(C), excl = fn.excl;
     const A = this.zA, hub = this.zHub;
     // 空置用地只在开放前排除。机场等设施自己的客流由设施节点计算。
     const vacant = city.regions.map((region, k) => region.empty && !city.regionOpen[k]);
@@ -1569,13 +1570,27 @@
     }
     // 枢纽接驳：城市一端按人口与岗位（含商务、酒店）分布，距离衰减较弱
     const side = CM.Juris?.list().length ? this.zReg.map(r => CM.Juris.regionOf(this.city.regions[r])) : null;
+    // 城际出行按两端通勤方向分配。全部跨城站共享一份需求，站点越靠近人口、就业与景点，分到的份额越大。
+    const border = CM.DATA.cityLink?.frontier, links = hubs.filter(k => fn.list[k].intercity);
+    const weight = (z) => (border.outbound ? this.zPop[z] : this.zJobs[z]) + 0.25 * this.zHub[z] + 0.2 * this.zA[3 * Z + z];
+    let catchment = 0;
+    for (const k of links) {
+      const f = fn.list[k]; let v = 10000;
+      for (let z = 0; z < Z; z++) {
+        const d = U.dist(f.x, f.y, this.zCx[z], this.zCy[z]) * kmPerCell;
+        if (d < 8) v += weight(z) * (1 - d / 8);
+      }
+      f.weight = Math.sqrt(v); catchment += f.weight;
+    }
+    const budget = links.length ? border.factor * U.interp(border.cap, Math.max(y, border.from)) * Math.min(1, ED ? ED.hub : 1) : 0;
+    for (const k of links) { const f = fn.list[k]; f.daily = budget * f.weight / catchment; }
     const Lh = L1 * T.decay.hub, hubCross = side ? CM.Juris.hubCross(y) : 1, hubTours = hubs.map(function (k) {
-      const f = fn.list[k], out = new Float64Array(Z), tot = Fac.pax(f, y) / 2 * (ED ? ED.hub : 1);
+      const f = fn.list[k], out = new Float64Array(Z), tot = f.intercity ? f.daily / 2 : Fac.pax(f, y) / 2 * (ED ? ED.hub : 1);
       let s = 0;
       for (let z = 0; z < Z; z++) {
         if (this.zHub[z] <= 0 || z === fn.hostZ[Z + k]) continue;
         const d = U.dist(f.x, f.y, this.zCx[z], this.zCy[z]) * kmPerCell;
-        out[z] = this.zHub[z] * Math.exp(-d / Lh) * (side && side[z] !== side[fn.hostZ[Z + k]] ? hubCross : 1); s += out[z];
+        out[z] = (f.intercity ? weight(z) : this.zHub[z]) * Math.exp(-d / Lh) * (side && side[z] !== side[fn.hostZ[Z + k]] ? hubCross : 1); s += out[z];
       }
       if (s > 0) for (let z = 0; z < Z; z++) out[z] *= tot / s;
       return out;
@@ -1649,7 +1664,7 @@
     this.refreshing = true;
     this.cancelPredict();
     try {
-      this.buildZones();
+      this.buildZones(C);
       yield* this.buildDemandGen(sync);
       if (this.city.roadVersion !== this.roadVer) { this.syncRoad(); yield; }
       if (this.net || C) { const NC = C || this.net.C, acc = yield* this.computeAccessGen(NC); this.setNetwork(NC, true, acc); } // 步行网络与覆盖随城市变化重算
@@ -2015,10 +2030,15 @@
       E.from.push(f); E.to.push(t); E.type.push(ty); E.route.push(r); E.leg.push(leg); E.dir.push(dir); E.st.push(st); E.km.push(km); E.t0.push(t0); E.wm.push(wm); E.del.push(del || 0); E.aux.push(aux == null ? -1 : aux);
       return E.from.length - 1;
     };
-    // 同台减免只给配对方向的换乘。把一半上车成本分摊到候车点的入边，
+    // 同台/叠岛减免只给配对方向的换乘。把减免份额分摊到候车点的入边，
     // 进站、其他线路及站间通道仍付原值，所有边权保持非负。
-    const paired = C.stations.some(st => st.xp);
+    const paired = C.stations.some(st => st.xp || st.xs);
     const shareCost = paired ? [] : null;
+    const xferSave = function (st, lid) {
+      if (CM.Metro.isShared(st, lid)) return 1 - CM.Metro.sharedRatio;
+      if (CM.Metro.isStacked(st, lid)) return 1 - CM.Metro.stackedRatio;
+      return 0;
+    };
     const rideEdge = [], boardEdge = [];
     for (let r = 0; r < R; r++) {
       const rt = C.routes[r], n = rt.stIdx.length;
@@ -2027,13 +2047,14 @@
         const s = rt.stIdx[k], plat = platBase[r] + k, list = transfers[s];
         const lv = rt.lvPen && rt.lvPen[k] ? mc.levelXferMin : 0;
         const queue = list ? nNodes++ : s;
+        const sv = paired ? xferSave(C.stations[s], rt.lineId) : 0;
         if (list) {
           list.push({ route: r, line: rt.lineId, plat: plat, queue: queue });
           const entry = push(s, queue, 4, r, k, 0, s, 0, lv, 0, 1);
-          if (paired && CM.Metro.isShared(C.stations[s], rt.lineId)) shareCost[entry] = 1;
+          if (sv) shareCost[entry] = sv;
         }
         be[k] = push(queue, plat, 0, r, k, 0, s, 0, list ? 0 : lv, 0, list ? 8 : 9);
-        if (list && paired && CM.Metro.isShared(C.stations[s], rt.lineId)) shareCost[be[k]] = -1;
+        if (list && sv) shareCost[be[k]] = -sv;
         push(plat, exits[s], 1, r, k, 0, s, 0, lv, 0, 2);
       }
       const nLegs = rt.legSec.length;
@@ -2054,7 +2075,8 @@
         const kind = a.line === b.line ? null : CM.Metro.xferKind(C, s, a.line, b.line);
         const walk = !kind ? 0 : (kind.kind === 'level' ? 2 * mc.levelXferMin : 2 * kind.off) + (kind.sep || 0);   // 两线站台分开时多走一段（v4.1）
         const edge = push(a.plat, b.queue, 4, b.route, -1, 0, s, 0, walk, 0, 4);
-        if (paired && CM.Metro.isShared(C.stations[s], b.line) && !(kind && kind.shared)) shareCost[edge] = 1;
+        const sv = paired ? xferSave(C.stations[s], b.line) : 0;
+        if (sv && !(kind && (kind.shared || kind.stacked))) shareCost[edge] = sv;
       }
     });
     const walkEnds = new Set();
@@ -2064,7 +2086,8 @@
         const la = transfers[tr.a], lb = transfers[tr.b]; if (!la || !lb) return;
         for (const x of la) for (const y of lb) if (x.line !== y.line) {
           const edge = push(x.plat, y.queue, 6, y.route, -1, 0, tr.b, 0, tr.t, tr.m, 16, tr.link);
-          if (paired && CM.Metro.isShared(C.stations[tr.b], y.line)) shareCost[edge] = 1;
+          const sv = paired ? xferSave(C.stations[tr.b], y.line) : 0;
+          if (sv) shareCost[edge] = sv;
         }
         return;
       }
@@ -2137,17 +2160,25 @@
   };
 
   // 共用区间（v3.0）：① 同一区间各交路的合计客流按运力（频率 × 载客量）分摊，满载率一致；
-  // ② 智能调度的所需频率：先按各交路独有的区间配车，共用区间按合计断面补足差额，差额加给其中最短的交路（小交路；等长的支线平分）。返回各路线的所需频率（环线不参与，为 null）
+  // ② 智能调度的所需频率：先按各交路独有的区间配车，共用区间按合计断面补足差额，仅在运交路参与分担（避免把缺口推给尚未配车停运的交路），
+  // 优先用足最短交路已有车辆、再由其余在运交路已有车辆补齐，仍有缺口时再按最短交路优先加至 fMax 以触发自动配车/购车。返回各路线的所需频率（环线不参与，为 null）
   Model.prototype.shareSections = function (net, P, plan, p) {
     const C = net.C, mc = CFG.metro, R = net.R, sec = net.sharedSec, tLF = mc.targetLF;
     const capOf = function (r) { const fp = plan && plan[r]; return fp ? fp.cap : C.routes[r].cap; };
     const fOf = function (x) { return Math.max(0, P.freqDir[2 * x.r + (C.routes[x.r].loop ? x.d : 0)] || 0); };   // 没有开车的交路不分客流
+    const active = function (r) { const rt = C.routes[r], fp = plan && plan[r]; return !rt.svc || !fp || fp.avail[0] > 0; };
+    const maxAvailF = function (r) {
+      const rt = C.routes[r], fp = plan && plan[r];
+      if (!fp) return mc.fMax;
+      if (fp.manual) return Math.min(mc.fMax, Math.min(fp.manual[0][p], fp.avail[0]) * 3600 / Math.max(60, rt.cycleSec));
+      return Math.min(mc.fMax, fp.avail[0] * 3600 / Math.max(60, rt.cycleSec));
+    };
     for (const L of sec) {
       let tot = 0, w = 0; for (const x of L) { tot += P.load[x.e]; w += fOf(x) * capOf(x.r); }
       if (w > 0) for (const x of L) P.load[x.e] = tot * fOf(x) * capOf(x.r) / w;
     }
     const need = new Array(R).fill(null), inv = new Uint8Array(R);
-    for (const L of sec) for (const x of L) inv[x.r] = 1;
+    for (const L of sec) for (const x of L) if (active(x.r)) inv[x.r] = 1;
     for (let r = 0; r < R; r++) {
       if (!inv[r] || C.routes[r].loop) continue;
       const re = net.rideEdge[r], cap = capOf(r); let mx = 0;
@@ -2156,16 +2187,127 @@
     }
     const req = sec.map(function (L) { let t = 0; for (const x of L) t += P.load[x.e]; return t / tLF; });
     const ord = sec.map(function (_, i) { return i; }).sort(function (a, b) { return req[b] - req[a]; });
+    const addDef = function (rs, def, capFn) {
+      if (!(def > 0) || !rs.length) return def;
+      const sorted = rs.slice().sort(function (a, b) { return C.routes[a].lenM - C.routes[b].lenM; });
+      let rem = def, idx = 0;
+      while (idx < sorted.length && rem > 1e-3) {
+        const len0 = C.routes[sorted[idx]].lenM, grp = [];
+        while (idx < sorted.length && C.routes[sorted[idx]].lenM <= len0 * 1.02) grp.push(sorted[idx++]);
+        let roomTot = 0;
+        const rooms = grp.map(function (r) { const rm = Math.max(0, capFn(r) - need[r]) * capOf(r); roomTot += rm; return rm; });
+        if (!(roomTot > 1e-3)) continue;
+        const take = Math.min(rem, roomTot);
+        for (let k = 0; k < grp.length; k++) if (rooms[k] > 0) need[grp[k]] += (take * rooms[k] / roomTot) / capOf(grp[k]);
+        rem -= take;
+      }
+      return rem;
+    };
     for (const i of ord) {
-      const rs = []; let have = 0;
-      for (const x of sec[i]) if (need[x.r] != null && rs.indexOf(x.r) < 0) { rs.push(x.r); have += need[x.r] * capOf(x.r); }
-      const def = req[i] - have; if (!rs.length || def <= 0) continue;
-      let minL = Infinity; for (const r of rs) minL = Math.min(minL, C.routes[r].lenM);
-      const pick = rs.filter(function (r) { return C.routes[r].lenM <= minL * 1.02; });
-      for (const r of pick) need[r] += def / pick.length / capOf(r);
+      const rs = []; let have = 0, sumNeed = 0;
+      for (const x of sec[i]) if (need[x.r] != null && rs.indexOf(x.r) < 0) { rs.push(x.r); have += need[x.r] * capOf(x.r); sumNeed += need[x.r]; }
+      let def = req[i] - have; if (!rs.length || def <= 0) continue;
+      // 同轨信号上限：同一共用区间内所有交路合计发车频率不超过 fMax（默认 30 列/小时）
+      const trackRoom = function (r, ceiling) {
+        let curSum = 0; for (const q of rs) curSum += need[q];
+        return Math.min(ceiling, need[r] + Math.max(0, mc.fMax - curSum));
+      };
+      // 第一轮：优先用足在运交路的已有配车（最短交路优先，用完再由全程交路顶上）
+      def = addDef(rs, def, function (r) { return trackRoom(r, maxAvailF(r)); });
+      // 第二轮：全线已有配车用满仍不足，再按最短交路优先加至同轨总上限 fMax，让缺口进入自动配车/购车流程
+      if (def > 1e-3) addDef(rs, def, function (r) { return trackRoom(r, mc.fMax); });
     }
+    // 同轨总需求收口：任一物理轨道上多交路合计所需频率不超过 fMax（按优先保底分配，不按比例压低主线基本服务）
+    const byBaseN = new Map();
+    for (let r = 0; r < R; r++) {
+      if (need[r] == null) continue;
+      need[r] = Math.min(need[r], mc.fMax);
+      const b = C.routes[r].baseId != null ? C.routes[r].baseId : C.routes[r].id;
+      let g = byBaseN.get(b); if (!g) byBaseN.set(b, g = []);
+      g.push(r);
+    }
+    byBaseN.forEach(function (rs) {
+      if (rs.length < 2) return;
+      const vals = rs.map(function (r) { return need[r]; });
+      const floors = rs.map(function (r) { return Model.serviceFloor(C.routes[r], p); });
+      const alloc = allocateTrackFreq(C.routes, rs, vals, floors, null, mc.fMax, true);
+      for (let k = 0; k < rs.length; k++) need[rs[k]] = alloc[k];
+    });
     return need;
   };
+  // 同轨多交路合计频率优先保底 + 按超额需求均衡分配：
+  // ① 先保障全程/普通车最低服务，再保障在运小交路/快车最低服务（绝不把任何在运交路压破保底线）；
+  // ② 剩余同轨容量按各交路超出保底的刚性需求（targets / vals）均衡分配，避免某一条交路抢光轨位导致另一条交路爆表过载，总和严格 ≤ fMax
+  function allocateTrackFreq(routes, rs, vals, floors, targets, fMax, mainFirst) {
+    let sum = 0;
+    for (let k = 0; k < vals.length; k++) sum += vals[k];
+    if (sum <= fMax + 1e-6) return vals;
+    const alloc = new Array(rs.length).fill(0);
+    let rem = fMax;
+    const take = function (k, limit) {
+      const cap = Math.max(0, Math.min(vals[k], limit) - alloc[k]);
+      const d = Math.min(rem, cap);
+      if (d > 0) { alloc[k] += d; rem -= d; }
+    };
+    const mainIdx = [], auxIdx = [];
+    for (let k = 0; k < rs.length; k++) {
+      if (!routes[rs[k]].svc) mainIdx.push(k);
+      else auxIdx.push(k);
+    }
+    auxIdx.sort(function (a, b) { return (routes[rs[a]].lenM || 0) - (routes[rs[b]].lenM || 0); });
+    // 1. 先保全程/普通车最低服务，再保辅助交路最低服务
+    for (const k of mainIdx) if (vals[k] > 1e-6) take(k, floors[k]);
+    for (const k of auxIdx) if (vals[k] > 1e-6) take(k, floors[k]);
+    // 2. 将剩余同轨容量按超额需求均衡分给各交路（水填法，避免主线抢光轨位把快车/区间车饿死）
+    const fillTo = function (caps) {
+      for (let iter = 0; iter < 4 && rem > 1e-4; iter++) {
+        let totWant = 0;
+        const wants = new Array(rs.length).fill(0);
+        for (let k = 0; k < rs.length; k++) {
+          const w = Math.max(0, Math.min(vals[k], caps[k]) - alloc[k]);
+          wants[k] = w; totWant += w;
+        }
+        if (totWant <= 1e-4) break;
+        const give = Math.min(rem, totWant);
+        for (let k = 0; k < rs.length; k++) {
+          if (wants[k] > 0) {
+            const d = give * wants[k] / totWant;
+            alloc[k] += d; rem -= d;
+          }
+        }
+      }
+    };
+    if (targets && rem > 1e-4) fillTo(targets);
+    if (rem > 1e-4) fillTo(vals);
+    return alloc;
+  }
+  // 同轨多交路合计发车频率硬上限（v3.4 社区版）：同一物理轨道上（普通车 + 区间车 + 快车）各方向合计不超过 fMax（默认 30 列/小时），
+  // 超出时按优先级与最低服务保底分配，不按比例压低所有交路
+  function capTrackFreq(net, P, fMax, p) {
+    const routes = net.C && net.C.routes;
+    if (!routes || routes.length < 2) return;
+    const byBase = new Map();
+    for (let r = 0; r < net.R; r++) {
+      const rt = routes[r], b = rt.baseId != null ? rt.baseId : rt.id;
+      let g = byBase.get(b); if (!g) byBase.set(b, g = []);
+      g.push(r);
+    }
+    const perIdx = p != null ? p : 0;
+    byBase.forEach(function (rs) {
+      if (rs.length < 2) return;
+      const floors = rs.map(function (r) { return Model.serviceFloor(routes[r], perIdx); });
+      for (let d = 0; d < 2; d++) {
+        const vals = rs.map(function (r) { return P.freqDir[2 * r + d] || 0; });
+        const targets = P.needDir ? rs.map(function (r) { return P.needDir[2 * r + d] || 0; }) : null;
+        const alloc = allocateTrackFreq(routes, rs, vals, floors, targets, fMax, false);
+        for (let k = 0; k < rs.length; k++) P.freqDir[2 * rs[k] + d] = alloc[k];
+      }
+      for (const r of rs) {
+        const nd = routes[r].loop ? 2 : 1;
+        P.freq[r] = nd === 2 ? (P.freqDir[2 * r] + P.freqDir[2 * r + 1]) / 2 : P.freqDir[2 * r];
+      }
+    });
+  }
   // ---------------- 运算上下文 ----------------
   Model.prototype.newCtx = function (nPer, dt) {
     const ctx = { per: [], nPer: nPer, dt: dt || 'wd' };
@@ -2231,6 +2373,13 @@
   };
   // 设置正式运营网络
   Model.prototype.setNetwork = function (C, keepState, acc0) {
+    // 只在运营接驳站增减或迁址时更新需求，避免重命名、调整班次引起全城重算。
+    if (CM.DATA.cityLink?.frontier) {
+      const prev = this.fn?.list.filter(f => f.intercity) || [], next = CM.CityLink.nodes(this.city, C, this.year);
+      if (prev.length !== next.length || next.some((f,i) => f.id !== prev[i].id)) {
+        this.cancelPredict(); this.buildZones(C); this.buildDemand(); acc0 = null;
+      }
+    }
     this.wake(keepState ? 1 : 4);
     const oldNet = this.net;
     const net = this.buildMetro(C, acc0);
@@ -2372,7 +2521,7 @@
         if (Model.boardFreq(P, net, r) > 0) { c = prm.walkW * net.eT0[e] + wW * q; t = net.eT0[e] + q; }
         else c = INF;
       }
-      if (net.shareCost && net.shareCost[e] && c < INF) c += net.shareCost[e] * (1 - CM.Metro.sharedRatio) * prm.xpen;
+      if (net.shareCost && net.shareCost[e] && c < INF) c += net.shareCost[e] * prm.xpen;
       cost[e] = c; tAct[e] = t;
       if (before !== cost[e] || beforeT !== tAct[e]) same = false;
     }
@@ -2655,6 +2804,10 @@
     const co = new Float64Array(NPK), cr = new Float64Array(NPK), WM = dt === 'we' ? this.weekendMult(this.year) : null;
     for (let q = 0; q < NPK; q++) { const m = WM ? WM[q] : 1; co[q] = m * SPL[PK[q]].o[p] / hrs; cr[q] = m * SPL[PK[q]].r[p] / hrs; }
     const facW = dt === 'we';
+    const border = CM.DATA.cityLink?.frontier, firstLink = border ? fn.list.findIndex(f => f.intercity) : -1;
+    const rush = border && !facW ? 0.64 : 0;
+    const borderO = (1 - rush) * co[5] + rush * (border?.outbound ? SPL.hw.o[p] : SPL.hw.r[p]) / hrs;
+    const borderR = (1 - rush) * cr[5] + rush * (border?.outbound ? SPL.hw.r[p] : SPL.hw.o[p]) / hrs;
     const IND = T.induced;
     this.allocStatArrays(P);
     // 自动存档可能落在一次后台迭代中途，保留该步开始前的数据。
@@ -2702,7 +2855,7 @@
     if(bay){bayZone=new Uint8Array(Z);for(let z=0;z<Z;z++){const x=this.zCx[z],y=this.zCy[z];bayZone[z]=1+bay.zones.findIndex(([[l,t],[r,b]])=>x>=l&&x<=r&&y>=t&&y<=b);}}
     const S = new Float64Array(bay?24:14), fp = Model.fareParams(this.fare), bg = CM.Eras ? CM.Eras.bg(this.year) : null;
     const K = { Z: Z, NZ: NZ, N: N, B: this.B, odStart: od.start, odDest: od.dest, t0: t[0], t1: t[1], t2: t[2], t3: t[3], t4: t[4], t5: t[5],
-      co: co, cr: cr, cO: new Float64Array(NPK), cR: new Float64Array(NPK), facW: facW, facWe: facWe, odOk: od.F === F && od.key === fn.key,
+      co: co, cr: cr, cO: new Float64Array(NPK), cR: new Float64Array(NPK), facW: facW, facWe: facWe, borderStart: firstLink < 0 ? Z + F : Z + firstLink, borderO, borderR, odOk: od.F === F && od.key === fn.key,
       bayZone, hostZ: hostZ, nx: nx, ny: ny, skT: skT, skK: skK, kmPerCell: kmPerCell, pkO: lay.pkO, pkR: lay.pkR, ckR: lay.ckR,
       cpk: prm.cpk, park: prm.park, vot: prm.vot, carAccess: prm.carAccess, walkW: prm.walkW, occ: prm.occ, theta: prm.theta, fareFlat: this.fareFor(0),
       fareKm0: fp.km0, fareStep: fp.step, fareInc: fp.inc, fareCap: fp.cap, fareTab: Model.fareTab(this.fare, this.year, prm.vot),
@@ -2829,7 +2982,10 @@
             P.freqDir[k] = f; if (nd === 1) { P.freqDir[k + 1] = f; P.needDir[k + 1] = need; }
           }
           P.freq[r] = nd === 2 ? (P.freqDir[2 * r] + P.freqDir[2 * r + 1]) / 2 : P.freqDir[2 * r];
-
+        }
+        capTrackFreq(net, P, mc.fMax, p);
+        for (let r = 0; r < net.R; r++) {
+          const rt = net.C.routes[r], re = net.rideEdge[r], fp = plan && plan[r], cap = fp ? fp.cap : rt.cap, nd = rt.loop ? 2 : 1;
           for (let q = 0; q < re.length; q++) {
             const e = re[q];
             const fdir = P.freqDir[2 * r + (nd === 2 ? (q & 1) : 0)], LF = P.load[e] / Math.max(1, fdir * cap);
@@ -3512,6 +3668,7 @@
         }
         P.freq[r] = nd === 2 ? (P.freqDir[2 * r] + P.freqDir[2 * r + 1]) / 2 : P.freqDir[2 * r];
       }
+      capTrackFreq(net, P, mc.fMax, p);
       // 有路线在这一时段开行或停运：可走的线网变了，旧的收敛状态作废，下面的后台求解要重新分配这一时段的客流（只调整列车数时不重算）
       if (flipped && P.solveSignature) { P.solveSteps = 0; P.quiet = 0; P.stable = false; }
     }

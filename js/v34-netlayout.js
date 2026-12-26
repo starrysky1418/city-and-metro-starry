@@ -90,6 +90,10 @@
       let c = 0;
       for (let i = 0; i < k; i++) {
         const d = angDiff(ends[i].phi, port[i] * Q); c += d * d * ends[i].w;
+        if (ends[i].pref != null) {
+          const pd = octDiff(port[i], ends[i].pref);
+          c += pd * pd * (ends[i].prefW || 4);
+        }
         const m = ends[i].mate; if (m > i) c += PORT_BEND[octDiff(port[i], (port[m] + 4) % 8)] * ends[i].mw;
       }
       if (c < bc - 1e-12) { bc = c; best.set(port); }
@@ -102,22 +106,79 @@
     return Array.from(best);
   }
 
-  function solve(lay, net, unit) {
+  // 拓扑中心枢纽评分：优先选换乘线数多、靠近全网中位几何中心、客流高的换乘站（如上海人民广场、广州珠江新城/体育西、南京新街口）
+  function rankHubs(lay, net, model) {
+    const st = lay.st, N0 = st.length;
+    if (!N0) return [];
+    const xs = [], ys = [];
+    for (let i = 0; i < N0; i++) { const s = net.stations[st[i]]; if (s) { xs.push(s.x); ys.push(s.y); } }
+    xs.sort(function (a, b) { return a - b; }); ys.sort(function (a, b) { return a - b; });
+    const mx = xs[xs.length >> 1] || 0, my = ys[ys.length >> 1] || 0;
+    const span = Math.max(4, Math.hypot((xs[xs.length - 1] || 0) - (xs[0] || 0), (ys[ys.length - 1] || 0) - (ys[0] || 0)));
+    const linesAt = new Map();
+    for (const e of lay.edges) {
+      const sa = st[e.a], sb = st[e.b];
+      if (!linesAt.has(sa)) linesAt.set(sa, new Set());
+      if (!linesAt.has(sb)) linesAt.set(sb, new Set());
+      for (const l of e.lines) { linesAt.get(sa).add(l.lid); linesAt.get(sb).add(l.lid); }
+    }
+    const sd = model && !model.dailyStale ? model.stDaily : null;
+    const cIdx = model && model.net && model.net.C ? model.net.C.sIndex : null;
+    const list = [];
+    for (let i = 0; i < N0; i++) {
+      const sid = st[i], s = net.stations[sid], ls = linesAt.get(sid);
+      if (!s || !ls || ls.size < 2) continue;
+      const distNorm = Math.hypot(s.x - mx, s.y - my) / span;
+      let flow = 0;
+      if (sd && sd.board && cIdx && cIdx.has(sid)) { const k = cIdx.get(sid); flow = (sd.board[k] || 0) + (sd.alight ? (sd.alight[k] || 0) : 0) + (sd.xfer ? sd.xfer[k] || 0 : 0) * 1.5; }
+      const score = ls.size * 3.2 + Math.max(0, 1 - distNorm * 1.4) * 2.4 + Math.log10(1 + flow / 1000) * 0.9;
+      list.push({ id: sid, idx: i, name: s.name || sid, nLines: ls.size, flow: flow, score: score });
+    }
+    list.sort(function (a, b) { return b.score - a.score || b.nLines - a.nLines || a.id.localeCompare(b.id); });
+    return list;
+  }
+
+  function solve(lay, net, unit, opts) {
+    opts = opts || {};
+    const compact = opts.compact !== false;
     const st = lay.st, N0 = st.length, out = new Map();
     if (!N0) return out;
     const gx0 = new Float64Array(N0), gy0 = new Float64Array(N0);
     for (let i = 0; i < N0; i++) { const s = net.stations[st[i]]; gx0[i] = s.x; gy0[i] = s.y; }
+    // 选定拓扑中心站（玩家指定优先，否则自动评分第一）
+    const rankedHubs = rankHubs(lay, net, opts.model);
+    let centerIdx = -1;
+    if (opts.centerId) centerIdx = st.indexOf(opts.centerId);
+    if (centerIdx < 0 && rankedHubs.length) centerIdx = rankedHubs[0].idx;
+    out.centerId = centerIdx >= 0 ? st[centerIdx] : null;
+    out.hubs = rankedHubs;
     // 实际交叉点：编号 N0 起，是控制点但不是车站，不输出站位
     const geoLens = lay.edges.map(function (e) { return e.geo; }).sort(function (a, b) { return a - b; });
     const X = crossings(lay.edges, gx0, gy0, Math.max(0.5, geoLens[geoLens.length >> 1] || 1) * 0.12), NX = N0 + X.pts.length;
     const geoX = [], geoY = [];
     for (let i = 0; i < N0; i++) { geoX.push(gx0[i]); geoY.push(gy0[i]); }
     X.pts.forEach(function (p) { geoX.push(p[0]); geoY.push(p[1]); });
-    // ① 等比缩放：之后都在版面坐标里排（站距中位数约等于 unit）
+    // ① 等比缩放 + 中心展开/郊区亚线性径向压缩（保持所有方位角与相对位置不变）
     const warp = scaleMap(lay.edges, unit, CM.CFG.W, CM.CFG.H);
     out.warp = warp;
     const qx = [], qy = [];
     for (let i = 0; i < NX; i++) { const q = warp(geoX[i], geoY[i]); qx.push(q[0]); qy.push(q[1]); }
+    const cx0 = centerIdx >= 0 ? qx[centerIdx] : (qx.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, N0));
+    const cy0 = centerIdx >= 0 ? qy[centerIdx] : (qy.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, N0));
+    let maxR = 1;
+    for (let i = 0; i < N0; i++) maxR = Math.max(maxR, Math.hypot(qx[i] - cx0, qy[i] - cy0));
+    if (compact && N0 >= 6 && maxR > unit * 3.5) {
+      // 温和径向亚线性展开：中心区（r < 3.5 unit）适度放大约 1.2x，远郊长半径平滑压缩
+      const rRef = Math.max(unit * 3.2, maxR * 0.32);
+      for (let i = 0; i < NX; i++) {
+        const dx = qx[i] - cx0, dy = qy[i] - cy0, r = Math.hypot(dx, dy);
+        if (r < 1e-6) continue;
+        const rn = r / rRef;
+        const rNew = rn <= 1 ? r * (1.22 - 0.12 * rn) : rRef * (1.1 + 0.62 * Math.log(1 + (rn - 1) * 1.45));
+        const f = rNew / r;
+        qx[i] = cx0 + dx * f; qy[i] = cy0 + dy * f;
+      }
+    }
     // 同一段上离另一个交叉点不到约三分之一站距的交叉点不作控制点（几条线几乎在同一处相交时，交叉点挤成一团，
     // 之间的小段放不下最短长度、方向互相矛盾，排版会把它们压扁翻转）：这些线照常各走各的，图上仍在附近相交。
     // 只是离车站近的交叉点照样作控制点（v3.9 玩家反馈：不同制式、交而不换的两条线，交点紧挨其中一条线的车站，
@@ -155,7 +216,29 @@
       const gmed = Math.max(1e-6, geoLens[geoLens.length >> 1] || 1);
       byLine.forEach(function (a, lid) { a.sort(function (p, q) { return p - q; }); lineMed.set(lid, Math.min(1, Math.max(0.3, a[a.length >> 1] / gmed / 0.75))); }); }
     const eMin = lay.edges.map(function (e) { let k = 0.3; for (const l of e.lines) k = Math.max(k, lineMed.get(l.lid) || 1); return LMIN * k; });
-    const lt = eLen.map(function (L, ei) { return Math.max(L, eMin[ei]); });
+    const lt = eLen.map(function (L, ei) {
+      if (!compact) return Math.max(L, eMin[ei]);
+      const e = lay.edges[ei];
+      const mx = (qx[e.a] + qx[e.b]) * 0.5, my = (qy[e.a] + qy[e.b]) * 0.5;
+      const rNorm = Math.hypot(mx - cx0, my - cy0) / Math.max(unit * 4, maxR);
+      const ratio = L / unit;
+      let target = L;
+      if (ratio > 1.25) target = unit * (1.25 + 0.48 * Math.log(1 + (ratio - 1.25) * 1.5));
+      if (rNorm < 0.38) target = Math.max(target, unit * (1.02 + 0.16 * (1 - rNorm / 0.38)));
+      return Math.max(target, eMin[ei]);
+    });
+    // 识别环线（用于对称圆角八边形规整）与各线总站数（用于挑选中心十字主轴）
+    const loopRings = [], lineCounts = new Map();
+    for (const lid in net.lines) {
+      const tp = CM.Metro && CM.Metro.lineTopo ? CM.Metro.lineTopo(net, lid) : null;
+      if (!tp || !tp.stations) continue;
+      lineCounts.set(lid, tp.stations.length);
+      if (tp.topo === 'loop' && tp.routes && tp.routes[0] && tp.routes[0].st.length >= 6) {
+        const idxs = [];
+        for (const sid of tp.routes[0].st) { const ii = st.indexOf(sid); if (ii >= 0) idxs.push(ii); }
+        if (idxs.length >= 6) loopRings.push({ lid: lid, nodes: idxs });
+      }
+    }
 
     // 控制点：度数不是 2、两侧线路不同、交叉点；没有控制点的纯环线取上下左右四个端点
     const isKey = new Uint8Array(NX);
@@ -213,12 +296,40 @@
         for (const end of [0, 1]) { const v = end ? c.seq[c.seq.length - 1] : c.seq[0]; let l = endsAt.get(v); if (!l) endsAt.set(v, l = []); l.push({ c: ci, end: end }); }
       });
       const port = chains.map(function () { return [0, 0]; });
+      const axisLines = new Map();   // 中心十字主轴：lid → 'h'（东西水平）| 'v'（南北竖直）
       endsAt.forEach(function (list, v) {
         const ends = list.map(function (o) { const c = chains[o.c], seq = o.end ? c.seq.slice().reverse() : c.seq; return { phi: refPhi(seq), w: 1, mate: -1, mw: 0, lines: c.key.split(',') }; });
         // 同一条线恰好有两端在这里：穿过，尽量对直（交叉点上必须对直）
         const byLine = new Map();
         ends.forEach(function (e, i) { for (const l of e.lines) { let a = byLine.get(l); if (!a) byLine.set(l, a = []); a.push(i); } });
         byLine.forEach(function (a) { if (a.length !== 2) return; const i = a[0], j = a[1]; if (ends[i].mate < 0 && ends[j].mate < 0) { ends[i].mate = j; ends[j].mate = i; ends[i].mw = ends[j].mw = v >= N0 ? 4 : 1; } });
+        // 在选定的拓扑中心站，将穿过中心的最主要两条交叉干线锁定为正东西（0/4）和正南北（2/6）十字主轴
+        if (compact && v === centerIdx) {
+          const through = [];
+          byLine.forEach(function (a, lid) {
+            if (a.length !== 2) return;
+            const i = a[0], j = a[1];
+            const ux = Math.cos(ends[i].phi) - Math.cos(ends[j].phi), uy = Math.sin(ends[i].phi) - Math.sin(ends[j].phi);
+            const ang = Math.atan2(uy, ux);
+            const horiz = Math.abs(Math.cos(ang));
+            through.push({ lid: lid, i: i, j: j, horiz: horiz, n: lineCounts.get(lid) || 4 });
+          });
+          through.sort(function (a, b) { return b.n - a.n; });
+          const hPick = through.slice().sort(function (a, b) { return (b.horiz * 1.4 + b.n * 0.04) - (a.horiz * 1.4 + a.n * 0.04); })[0];
+          const vPick = through.filter(function (x) { return !hPick || x.lid !== hPick.lid; }).sort(function (a, b) { return ((1 - b.horiz) * 1.4 + b.n * 0.04) - ((1 - a.horiz) * 1.4 + a.n * 0.04); })[0];
+          if (hPick && hPick.horiz >= 0.45) {
+            axisLines.set(hPick.lid, 'h');
+            const ci = Math.cos(ends[hPick.i].phi) >= Math.cos(ends[hPick.j].phi) ? hPick.i : hPick.j;
+            const cj = ci === hPick.i ? hPick.j : hPick.i;
+            ends[ci].pref = 0; ends[cj].pref = 4; ends[ci].prefW = ends[cj].prefW = 5; ends[ci].mw = ends[cj].mw = 4;
+          }
+          if (vPick && (1 - vPick.horiz) >= 0.45) {
+            axisLines.set(vPick.lid, 'v');
+            const ci = Math.sin(ends[vPick.i].phi) >= Math.sin(ends[vPick.j].phi) ? vPick.i : vPick.j;
+            const cj = ci === vPick.i ? vPick.j : vPick.i;
+            ends[ci].pref = 2; ends[cj].pref = 6; ends[ci].prefW = ends[cj].prefW = 5; ends[ci].mw = ends[cj].mw = 4;
+          }
+        }
         const res = assignPorts(ends);
         list.forEach(function (o, i) { port[o.c][o.end] = res[i]; });
       });
@@ -226,12 +337,23 @@
       const nodeX = rx.slice(0, NX), nodeY = ry.slice(0, NX), subs = [], runs = [], bends = [];   // 折点追加到节点表末尾
       for (let ci = 0; ci < chains.length; ci++) {
         const c = chains[ci], seq = c.seq, Pa = port[ci][0], Ab = (port[ci][1] + 4) % 8;
+        const cLines = c.key.split(',');
+        let cAxis = null;
+        if (compact && (seq[0] === centerIdx || seq[seq.length - 1] === centerIdx)) {
+          for (const lid of cLines) if (axisLines.has(lid)) { cAxis = axisLines.get(lid); break; }
+        }
         const shp = simplify(rx, ry, seq, TOL);
         const P = shp.length - 1, opts = [];
         // 每一段的走法：直线（一个方向，偏离实际方向计代价）或段内折一次（相邻两个方向，正好合成实际走向）
         for (let j = 0; j < P; j++) {
           const i0 = shp[j], i1 = shp[j + 1], vx = rx[seq[i1]] - rx[seq[i0]], vy = ry[seq[i1]] - ry[seq[i0]], L = Math.hypot(vx, vy) || 1e-9, phi = Math.atan2(vy, vx), lu = Math.max(0.5, L / unit), o = [];
-          for (let d = 0; d < 8; d++) { const dev = angDiff(phi, d * Q); if (dev <= 1.2) o.push({ e: d, x: d, c: K_FIT * lu * dev * dev, f: -1 }); }
+          for (let d = 0; d < 8; d++) {
+            const dev = angDiff(phi, d * Q);
+            if (dev <= 1.2) {
+              const isAxisDir = (cAxis === 'h' && (d === 0 || d === 4)) || (cAxis === 'v' && (d === 2 || d === 6));
+              o.push({ e: d, x: d, c: K_FIT * lu * dev * dev * (isAxisDir ? 0.55 : 1), f: -1 });
+            }
+          }
           for (let d1 = 0; d1 < 8; d1++) for (const s of [1, -1, 2, -2]) {
             const d2 = (d1 + s + 8) % 8, u1 = DIRS[d1], u2 = DIRS[d2], det = u1[0] * u2[1] - u1[1] * u2[0];
             const a = (vx * u2[1] - vy * u2[0]) / det, b = (u1[0] * vy - u1[1] * vx) / det;   // 实际走向 = a·方向1 + b·方向2
@@ -369,8 +491,30 @@
         });
         for (let v = 0; v < NN; v++) if (cnt[v]) { px[v] += mv[2 * v] / cnt[v]; py[v] += mv[2 * v + 1] / cnt[v]; }
       };
-      for (let it = 0; it < rounds; it++) { project(0.9, 0.04); anchor(0.01); if (it % 5 === 4) separate(0.6); }
-      for (let it = 0; it < 120; it++) { project(0.9, 0.04); if (it % 6 === 5) separate(0.5); }
+      // 环线对称规整（如上海 4 号线、北京 2/10 号线）：将环线节点温和拉向关于环心对称的圆角八边形轮廓
+      const symmetrizeRings = function (w) {
+        if (!compact || !loopRings.length) return;
+        for (const ring of loopRings) {
+          const ns = ring.nodes;
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (const v of ns) { if (px[v] < minX) minX = px[v]; if (px[v] > maxX) maxX = px[v]; if (py[v] < minY) minY = py[v]; if (py[v] > maxY) maxY = py[v]; }
+          let rcx = (minX + maxX) * 0.5, rcy = (minY + maxY) * 0.5;
+          if (centerIdx >= 0 && px[centerIdx] > minX && px[centerIdx] < maxX && py[centerIdx] > minY && py[centerIdx] < maxY) {
+            rcx = rcx * 0.7 + px[centerIdx] * 0.3; rcy = rcy * 0.7 + py[centerIdx] * 0.3;
+          }
+          const hx = Math.max(unit, (maxX - minX) * 0.5), hy = Math.max(unit, (maxY - minY) * 0.5);
+          for (const v of ns) {
+            const dx = (px[v] - rcx) / hx, dy = (py[v] - rcy) / hy;
+            // 贴近对称圆角八边形（L∞ 与 L1 混合范数 = 1）
+            const m = Math.max(Math.abs(dx), Math.abs(dy), (Math.abs(dx) + Math.abs(dy)) / 1.42);
+            if (m < 1e-4) continue;
+            const tx = rcx + (dx / m) * hx, ty = rcy + (dy / m) * hy;
+            px[v] += (tx - px[v]) * w; py[v] += (ty - py[v]) * w;
+          }
+        }
+      };
+      for (let it = 0; it < rounds; it++) { project(0.9, 0.04); anchor(0.01); if (it % 5 === 4) separate(0.6); if (it % 10 === 9) symmetrizeRings(0.06); }
+      for (let it = 0; it < 120; it++) { project(0.9, 0.04); if (it % 6 === 5) separate(0.5); if (it % 12 === 11) symmetrizeRings(0.04); }
       for (let it = 0; it < 200; it++) project(1, 0.02);
     };
     // 直线段的残差：两端连线偏离给定方向的距离、沿方向的长度
@@ -451,5 +595,5 @@
     for (const b of bends) { const e = lay.edges[b.e]; out.virt.push({ g: [gx0[e.a] + (gx0[e.b] - gx0[e.a]) * b.t, gy0[e.a] + (gy0[e.b] - gy0[e.a]) * b.t], p: [px[b.v], py[b.v]] }); }
     return out;
   }
-  CM.NetLayout = { solve: solve };
+  CM.NetLayout = { solve: solve, rankHubs: rankHubs };
 })(window.CM);

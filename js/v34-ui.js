@@ -1539,7 +1539,7 @@
     const colorLine = T.chain && net.lines[T.lineChoice];
     const lineColor = colorLine ? colorLine.color : T.nextLineColor(true);
     const nMulti = this.multi ? this.multi.stations.size + this.multi.segs.size : 0;
-    const key = [T.tool, T.chain, T.lineChoice, T.buildType, T.stationSize, T.platLen, T.platForm, T.stationMode, T.linkFrom, T.linkWidth, T.curveMode, T.pointMode, T.bends.length, T.newLineSpeed, T.newLineSys, g.draft ? g.draft.ver : 0, g.clock.y, gridOn, snapOn, lineColor, nMulti, T.meas.pts.length].join('|');
+    const key = [T.tool, T.chain, T.lineChoice, T.buildType, T.stationSize, T.platLen, T.platForm, T.stationMode, T.linkFrom, T.linkWidth, T.curveMode, T.autoOffset ? 1 : 0, T.pointMode, T.bends.length, T.newLineSpeed, T.newLineSys, g.draft ? g.draft.ver : 0, g.clock.y, gridOn, snapOn, lineColor, nMulti, T.meas.pts.length].join('|');
     if (key === this._toKey && !el.classList.contains('hidden')) return;
     const sameStep = el.dataset.tool === T.tool && el.dataset.chain === String(T.chain || '');
     const scrollTop = sameStep && !el.classList.contains('hidden') ? el.scrollTop : 0;
@@ -1598,6 +1598,7 @@
       colorGroup.classList.add('to-color');
       colorGroup.setAttribute('data-tip', (colorLine ? '修改当前线路整条线的颜色，立即生效且不产生费用' : '为即将新建的线路选色，预览与建成后的线路使用同一颜色') + (AX.enabled() ? '；色盲辅助已开启，地图使用辅助配色，所选原色会保留' : ''));
       const curveCtl = grp('线形', segc(T.curveMode, [['smooth', '平滑', '平滑曲线：直线加圆弧，半径自动取最大；Shift+点击添加转弯点，Ctrl+点击放置虚拟节点'], ['pass', '穿点', '穿过转弯点：线路逐点经过，适合贴着道路走线']], function (v) { T.curveMode = v; CM.Settings.set('curveMode', v); }));
+      const offsetCtl = grp('换乘站位', segc(T.autoOffset ? 'auto' : 'lock', [['auto', '自动偏移', '经过已有换乘站时自动把站台挪到顺路位置（≤ 300 m），避免绕 S 弯；按住 Alt 可临时锁站心'], ['lock', '锁站心', '经过已有换乘站时强制停在车站点正中心（正十字 / 垂直正下方），不自动偏移；按住 Alt 可临时开启偏移']], function (v) { T.autoOffset = v === 'auto'; CM.Settings.set('autoPlatOffset', T.autoOffset); }));
       const pointButton = function (id, label, tip) {
         const active = T.pointMode === id;
         return h('button', { class: 'btn sm vnode-toggle' + (active ? ' primary' : ''), type: 'button', 'data-point': id,
@@ -1629,7 +1630,7 @@
         }));
       const finish = T.chain ? h('button', { class: 'btn sm ghost', 'data-tip': '结束本次绘线', 'data-key-pre': self.compact() ? null : '右键', 'data-act': 'build.finish', onclick: function () { T.endChain(); } }, ic('check'), '完成') : null;
       el.prepend(...[finish, nodeButton, bendButton, undoBend].filter(Boolean));
-      el.append(colorGroup, typeCtl, sizeCtl('新站'), platCtl(), formCtl(), curveCtl, speedCtl);
+      el.append(colorGroup, typeCtl, sizeCtl('新站'), platCtl(), formCtl(), curveCtl, offsetCtl, speedCtl);
       if (sysCtl) el.appendChild(sysCtl);
       el.append.apply(el, snapCtl());
     } else if (T.tool === 'station') {
@@ -3847,8 +3848,9 @@
       g.settlementError = g.settlementRetry = null;
       self.closeScreen();
     };
+    const errTxt = g.settlementError ? String(g.settlementError.message || g.settlementError) : '';
     this.openScreen(h('div', { class: 'card' }, this.cardHead('warn', 'b-teal', '当前进度已保留'),
-      this.callout('info', 'info', '暂时无法推进日期。可以重试，也可以返回游戏并保存当前进度。'),
+      this.callout('info', 'info', '暂时无法推进日期。可以重试，也可以返回游戏并保存当前进度。' + (errTxt ? '（原因：' + errTxt + '）' : '')),
       h('div', { class: 'modal-actions' },
         h('button', { class: 'btn', onclick: close }, '返回游戏'),
         h('button', { class: 'btn primary', onclick: function () { self.closeScreen(); g.retrySettlement(); } }, ic('redo'), '重试推进'))), close);

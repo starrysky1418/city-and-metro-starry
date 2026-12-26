@@ -379,7 +379,8 @@
     if (previews.has(meta.key)) return Promise.resolve(previews.get(meta.key));
     return readSlotText(slotId).then(function (r) {
       const pl = Save.parseEnvelope(r.text, r.meta).payload, net = pl.net, q = function (v) { return Math.round(v * 10) / 10; };
-      const out = { segs: [], st: [], lines: Object.keys(net.lines || {}).length, stations: 0, clock: pl.clock ? [pl.clock.y, pl.clock.m] : null };
+      const out = { junctions: [], segs: [], st: [], lines: Object.keys(net.lines || {}).length, stations: 0, clock: pl.clock ? [pl.clock.y, pl.clock.m] : null };
+      const connectedIds = new Set(Array.isArray(pl.intercityStops) ? pl.intercityStops : []);
       for (const id in net.segments) {
         const s = net.segments[id], a = net.stations[s.a], b = net.stations[s.b], L = net.lines[s.line]; if (!a || !b) continue;
         const pts = [q(a.x), q(a.y)]; for (const p of s.pts || []) pts.push(q(p[0]), q(p[1])); pts.push(q(b.x), q(b.y));
@@ -387,6 +388,7 @@
       }
       for (const s of Object.values(net.stations)) {
         if (s.v) continue;
+        if (s.intercity && connectedIds.has(s.id)) out.junctions.push({ ll: s.intercity, x: s.x, y: s.y, name: s.name });
         out.st.push(q(s.x), q(s.y)); out.stations++;
       }
       if (previews.size > 24) previews.clear();

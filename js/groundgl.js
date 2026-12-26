@@ -657,7 +657,7 @@
       const st = city.street[c] && L !== LU.PARK;
       let v;
       if (L === LU.WATER || L === LU.HILL) v = farm[0];
-      else if (L === LU.AIRPORT) v = airport;
+      else if (L === LU.AIRPORT || (city.regions && city.regions[city.region[c]] && city.regions[city.region[c]].hub)) v = airport;
       else if (st) v = urban[L] || urban[0];
       else v = farm[Math.floor(U.hash2(i >> 1, j >> 1, 3) * 3)];
       const o = c * 4; data[o] = v[0]; data[o + 1] = v[1]; data[o + 2] = v[2]; data[o + 3] = st ? 255 : 0;

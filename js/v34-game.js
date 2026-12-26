@@ -263,10 +263,41 @@
     else if (o.type === 'done' && t.partial) { this.logEvent({ tag: '任务', title: '任务部分完成：' + t.title, desc: (t.desc ? t.desc + ' ' : '') + (this.econ.mode === 'challenge' ? '主体目标已达成，获得奖励拨款 ' + U.fmtMoney(t.reward) + '，拨款不受影响。' : '') }); this.emit('toast', { kind: 'good', text: '任务部分完成：' + t.title + '（任务 → 已完成 可查看详情）' }); }
     else if (o.type === 'done') { this.logEvent({ tag: '任务', title: '任务完成：' + t.title, desc: (t.desc ? t.desc + ' ' : '') + (this.econ.mode === 'challenge' ? '获得奖励拨款 ' + U.fmtMoney(t.reward) + '。' : '') }); this.emit('toast', { kind: 'good', text: '任务完成：' + t.title + '（任务 → 已完成 可查看详情）' }); }
     else if (o.type === 'failed') { this.logEvent({ tag: '任务', title: '任务未完成：' + t.title, desc: (t.fareWhy ? t.fareWhy + '。' : '') + (this.econ.mode !== 'challenge' ? '自由建造模式下无后果' : (t.kind === 'opt' ? '可选挑战：未来 6 个月满意度 −2，拨款不受影响' : (function () { const P = CM.Tasks.failPenalty(t); return '后果：未来 ' + P.months + ' 个月（含本月）拨款 ×' + P.factor + '，满意度 ' + P.sat; })())) }); this.emit('toast', { kind: 'bad', text: '任务未完成：' + t.title }); }
-    else if (o.type === 'lapsed') { this.logEvent({ tag: '任务', title: '可选任务到期：' + t.title, desc: '这项任务要把地铁修进风景区，是可选的，未完成没有惩罚。' }); this.emit('toast', { kind: 'info', text: '可选任务到期：' + t.title }); }
+    else if (o.type === 'lapsed') { this.logEvent({ tag: '任务', title: '可选任务到期：' + t.title, desc: t.optional === 'service' ? '这是一项可选的地方地铁服务任务，到期未完成没有惩罚。' : '这项任务要把地铁修进风景区，是可选的，未完成没有惩罚。' }); this.emit('toast', { kind: 'info', text: '可选任务到期：' + t.title }); }
     else if (o.type === 'withdrawn') { this.logEvent({ tag: '任务', title: '任务撤销：' + t.title, desc: '设施已停用或当前无法接驳，任务取消，没有奖惩。' }); this.emit('toast', { kind: 'info', text: '任务撤销：' + t.title }); }
     // 可选挑战（v2.3）：只提示，玩家在任务面板中决定是否接受
     else if (o.type === 'offer') { this.logEvent({ tag: '任务', title: '可选挑战：' + t.title, desc: (t.theme ? t.theme + '。' : '') + t.desc }); this.emit('toast', { kind: 'info', text: '新的可选挑战：' + t.title, offer: t.id }); }
+  };
+
+  // 非核心月结模块的后台容错记录：隔离异常，不阻塞日期推进，并保留排查日志
+  Game.prototype.recordSoftError = function (module, item, action, err) {
+    const msg = err ? String(err.message || err) : '未知异常';
+    const mapName = (CM.MAPS && CM.MAPS[this.mapId] && CM.MAPS[this.mapId].name) || this.mapId;
+    const entry = {
+      map: this.mapId,
+      city: mapName,
+      date: [this.clock.y, this.clock.m, this.clock.d],
+      module: module,
+      item: item || '',
+      error: msg,
+      stack: err && err.stack ? String(err.stack).split('\n').slice(0, 4).join(' | ') : '',
+      action: action || '已跳过，日期继续推进',
+      at: Date.now(),
+    };
+    if (!Array.isArray(this.softErrors)) this.softErrors = [];
+    this.softErrors.push(entry);
+    if (this.softErrors.length > 100) this.softErrors.shift();
+    console.warn('[月结容错] ' + mapName + ' ' + this.clock.y + '年' + this.clock.m + '月 | 模块：' + module + (item ? ' | 项目：' + item : '') + ' | 异常：' + msg + ' | 处理：' + entry.action, err);
+    const toastKey = this.ym() + ':' + module;
+    if (this._softToastKey !== toastKey) {
+      this._softToastKey = toastKey;
+      this.emit('toast', { kind: 'warn', text: module + '出现异常（' + (item ? item + '，' : '') + entry.action + '），日期继续推进' });
+    }
+    return entry;
+  };
+  Game.prototype.safeStep = function (module, item, action, fn) {
+    try { return fn(); }
+    catch (err) { this.recordSoftError(module, item, action, err); return null; }
   };
 
   // ---------------- 时钟 ----------------
@@ -457,6 +488,33 @@
       }
     }, 0);
   };
+  // 使用正式线网。交通求解完成后即使暂停也能领奖与自动调车，同一批结果只检查一次。
+  Game.prototype.checkTaskResults = function () {
+    const model = this.model, tasks = this.tasks;
+    if (this.jumping || this.pending || !model.settled || model.dailyStale) return;
+    if (!model.trafficReady() || model.hasReviewWork()) return;
+    // 开启自动分配后，建设/改建/新开交路的客流一算完就自动调车补车，不用等下个月或手动点「智能分配」
+    if (CM.Fleet && this.fleet && this.fleet.autoAlloc &&
+        (this._fleetResult !== model.daily || this._fleetNetVer !== this.netVersion)) {
+      this._fleetResult = model.daily;
+      this._fleetNetVer = this.netVersion;
+      const d = CM.Fleet.autoDispatch(this);
+      if (d && (d.moved || d.bought || d.upgraded)) this.touch();
+    }
+    if (this.tutorial || this.noTasks || !tasks.active.length) return;
+    if (this._taskResult === model.daily && this._taskList === tasks.active &&
+        this._taskCount === tasks.active.length && this._taskYM === this.ym()) return;
+    this._taskResult = model.daily;
+    this._taskList = tasks.active;
+    this._taskYM = this.ym();
+    const done = tasks.quickCheck(this);
+    this._taskCount = tasks.active.length;
+    if (done.length) {
+      done.forEach(o => this.logTask(o));
+      this.touch();
+      this.emit('tasksUpdated');
+    }
+  };
   Game.prototype.update = function (dt) {
     if (this.settlementError) return;
     // 交通求解的每帧预算（v2.3 高密度线网）：上一帧除求解外的主线程耗时较少时，把余量让给求解（最多 solverBudgetMaxMs），
@@ -491,6 +549,7 @@
     if(this.model.trafficReady()&&!this.model.hasReviewWork()&&this.taskRecheckYM===this.ym()){
       this.taskRecheckYM=null;this.tasks.monthly(this).forEach(o=>this.logTask(o));this.touch();this.emit('tasksUpdated');
     }
+    this.checkTaskResults();
     this.updateTrafficImpact();
   };
   // 日终：按当天的日类型（工作日 / 周末）结算票款与运营费用，推进日期；返回是否跨月
@@ -545,7 +604,11 @@
     const age = ym - this.trafficChangedYm, every = long ? (age < 6 ? 6 : 12) : (age < 6 ? 1 : age < 24 ? 3 : 6);
     if (ym % every === 0) return true;
     // 重要设施开放或停用：设施表一变，客流去向就变
-    if (CM.Fac && model.fn) { const city = this.city, key = CM.Fac.list(city).filter(function (f) { return CM.Fac.active(f, yr, city); }).map(function (f) { return f.id; }).join(','); if (key !== model.fn.key) return true; }
+    if (CM.Fac && model.fn) {
+      const city = this.city, list = CM.Fac.list(city).filter(f => CM.Fac.active(f, yr, city));
+      if (CM.DATA.cityLink?.frontier) list.push(...CM.CityLink.nodes(city, this.compiled, yr));
+      if (list.map(f => f.id).join(',') !== model.fn.key) return true;
+    }
     // 事件与阶段引起的出行强度变化（大型活动、战争、疫情）
     if (CM.Eras && this._demandRef) {
       const now = CM.Eras.demand(yr), ref = this._demandRef;
@@ -567,8 +630,8 @@
     const oldFacKey = model.fn.key;
     const yr = y + (m - 1) / 12;
     if (CM.applyMoneyEra && CM.applyMoneyEra(y, m)) this.emit('money');   // 货币改革（巴黎 1960、2002）：只改变显示货币，内部记账单位不变
-    // 超大型站（v2.7）：进入最后一个历史阶段时解锁并提示一次
-    if (!this.xlNoted && !this.tutorial && M.xlUnlocked(y)) {
+    // 超大型枢纽：仅当某张图设置了晚于开局年份的解锁年份时才在解锁当年提示一次
+    if (!this.xlNoted && !this.tutorial && M.xlYear() > CFG.START.y && M.xlUnlocked(y)) {
       this.xlNoted = true;
       this.logEvent({ tag: '建设', title: '超大型车站已解锁', desc: '车站容量是大型站的 2 倍，造价和运营费也更高。新建车站时可选，既有大型站可以在车站页升级。' });
       this.emit('toast', { kind: 'good', text: '超大型车站已解锁：容量是大型站的 2 倍，可在建站时选择或在车站页升级' });
@@ -582,23 +645,34 @@
         this.emit('toast', { kind: 'info', text: '票价实际水平只有开局时的 ' + Math.round(fy.real * 100) + '%，运营成本却一直在涨', fare: true });
       }
     }
-    // 历史事件
+    // 历史事件（逐条隔离：普通事件异常只跳过该条，不阻塞日期推进）
     D.events.forEach((e, k) => {
       if (this.firedEvents[k]) return;
       const late = U.ymIndex(y, m) - U.ymIndex(e.y, e.m);
       if (late > 1) { this.firedEvents[k] = 1; return; }   // 新版本补充的较早事件（旧存档已过其日期）：只标记，不在当前日期补记
-      if (late >= 0) { this.firedEvents[k] = 1; if (CM.Eras) CM.Eras.applyStrike(this, e); const dmg = CM.Traits && CM.Traits.Damage ? CM.Traits.Damage.apply(this, e) : null; this.logEvent({ tag: e.tag, title: e.title, desc: e.desc + (CM.Eras ? CM.Eras.fxNote(e) : '') + (dmg ? CM.Traits.Damage.note(dmg) : '') }); this.emit('histEvent', { y: e.y, m: e.m, tag: e.tag, title: e.title, desc: e.desc, fx: e.fx || null }); if (CM.Milestones) CM.Milestones.onEvent(this, e, k); }
+      if (late >= 0) {
+        this.firedEvents[k] = 1;
+        this.safeStep('历史事件', e.title || ('事件#' + k), '跳过该条历史事件', () => {
+          if (CM.Eras) CM.Eras.applyStrike(this, e);
+          const dmg = CM.Traits && CM.Traits.Damage ? CM.Traits.Damage.apply(this, e) : null;
+          this.logEvent({ tag: e.tag, title: e.title, desc: e.desc + (CM.Eras ? CM.Eras.fxNote(e) : '') + (dmg ? CM.Traits.Damage.note(dmg) : '') });
+          this.emit('histEvent', { y: e.y, m: e.m, tag: e.tag, title: e.title, desc: e.desc, fx: e.fx || null });
+          if (CM.Milestones) this.safeStep('成就与纪事', e.title || '', '跳过本次成就记录', () => CM.Milestones.onEvent(this, e, k));
+        });
+      }
     });
     // 提前布局的回报（v2.6）与片区规划变化（码头关闭后改作商务区）
-    if (CM.Eras) for (const x of CM.Eras.foresightMonth(this, y, m)) {
-      const desc = x.hit ? x.f.hit.replace('{st}', x.hit.name) + (x.reward > 0 ? ' 开发商出资 ' + U.fmtMoney(x.reward) + '。' : '') : x.f.miss;
-      this.logEvent({ tag: '模拟', title: x.f.title, desc: desc });
-      this.emit('histEvent', { y: y, m: m, tag: '模拟', title: x.f.title, desc: desc, fx: null });
-    }
-    city.applyReplan(yr);
-    if (CM.SimPlan) CM.SimPlan.month(this, y, m);
+    if (CM.Eras) this.safeStep('提前布局与规划', '', '跳过本月提前布局结算', () => {
+      for (const x of CM.Eras.foresightMonth(this, y, m)) {
+        const desc = x.hit ? x.f.hit.replace('{st}', x.hit.name) + (x.reward > 0 ? ' 开发商出资 ' + U.fmtMoney(x.reward) + '。' : '') : x.f.miss;
+        this.logEvent({ tag: '模拟', title: x.f.title, desc: desc });
+        this.emit('histEvent', { y: y, m: m, tag: '模拟', title: x.f.title, desc: desc, fx: null });
+      }
+    });
+    this.safeStep('片区规划更新', '', '跳过本月片区规划调整', () => city.applyReplan(yr));
+    if (CM.SimPlan) this.safeStep('新项目规划', '', '跳过本月新项目推进', () => CM.SimPlan.month(this, y, m));
     // 城市经济：1 月结算上一年 GDP 与地方财政、确定本年预算与经济周期；触发到期的经济事件（每个事件只生效一次）
-    if (this.macro && CM.Macro) for (const x of CM.Macro.month(this, y, m)) this.logMacroEvent(x);
+    if (this.macro && CM.Macro) this.safeStep('城市宏观经济', '', '沿用上月宏观数据', () => { for (const x of CM.Macro.month(this, y, m)) this.logMacroEvent(x); });
     const ef = this.macro && CM.Macro ? CM.Macro.cityFactors(this) : null;
     if (D.airport && yr >= D.airport.closeYear + ((D.airport.closeM || 8) - 1) / 12) {
       if (city.lu.some(function (v) { return v === CM.LU.AIRPORT; })) city.closeAirport();
@@ -702,30 +776,39 @@
       model = this.model;
       this._demandRef = CM.Eras ? CM.Eras.demand(yr) : null;
     }
-    if (CM.BgNet && model.bgDaily) CM.BgNet.noteBase(this);   // 背景交通线路的对比基准（v2.9）
-    this.tasks.prepareTrafficReviews(this);
+    if (CM.BgNet && model.bgDaily) this.safeStep('背景交通统计', '', '沿用上次对比基准', () => CM.BgNet.noteBase(this));   // 背景交通线路的对比基准（v2.9）
+    this.safeStep('任务客流复核', '', '跳过本月任务复核准备', () => this.tasks.prepareTrafficReviews(this));
     if (model.hasReviewWork()) yield* model.solveReviewsGen();
-    if (this.macro && CM.Macro) CM.Macro.sample(this);   // 本月的岗位与交通效率（年度 GDP 取全年平均）
+    if (this.macro && CM.Macro) this.safeStep('城市宏观采样', '', '保留上次统计数据', () => CM.Macro.sample(this));   // 本月的岗位与交通效率（年度 GDP 取全年平均）
     yield;
     // 经营与任务：最后按本月任务结果发放拨款
     // 满意度按周平均日（5 个工作日 + 2 个周末日）计算，通勤时间按工作日；升级过渡期内不因统计口径变化而下降
     this.econ.updateSatisfaction(model.daily, model, y, m, { protect: this.inTransition(this.ym()) });
-    if (model.trafficReady()) this.tasks.rebaseCongestion(this);
-    this.tasks.monthly(this).forEach((o) => this.logTask(o));
-    if(model.hasReviewWork()){yield* model.solveReviewsGen();this.tasks.monthly(this).forEach(o=>this.logTask(o));}
-    if (CM.Corp) CM.Corp.monthly(this);   // 政府合同（v2.5）：评标、履约考核与付费、招标；履约信誉影响本月拨款
-    if (CM.Fleet && this.fleet) CM.Fleet.monthly(this);   // 车队（v2.5）：高峰运力不足、列车超龄提示
-    if (this.mapId === 'be') { if (this.econ.berlinRevalue) this.econ.berlinRevalue(y, m); if (CM.Berlin) CM.Berlin.targets(this); }
-    if (CM.RailConcessions) CM.RailConcessions.monthly(this);
-    if (CM.Development) CM.Development.settleProperty(this);
-    if (CM.Berlin) CM.Berlin.manage(this);
+    if (model.trafficReady()) this.safeStep('拥堵基准校准', '', '保留上次基准', () => this.tasks.rebaseCongestion(this));
+    this.safeStep('任务与委托', '', '跳过本月异常任务项', () => this.tasks.monthly(this).forEach((o) => this.logTask(o)));
+    if (model.hasReviewWork()) {
+      yield* model.solveReviewsGen();
+      this.safeStep('任务与委托复评', '', '跳过本月复评异常项', () => this.tasks.monthly(this).forEach(o => this.logTask(o)));
+    }
+    if (CM.Corp) this.safeStep('政府合同', '', '保留原状态，延后处理', () => CM.Corp.monthly(this));   // 政府合同（v2.5）：评标、履约考核与付费、招标；履约信誉影响本月拨款
+    if (CM.Fleet && this.fleet) this.safeStep('列车自动调度', '', '跳过本次自动调整', () => CM.Fleet.monthly(this));   // 车队（v2.5）：高峰运力不足、列车超龄提示
+    if (this.mapId === 'be') {
+      if (this.econ.berlinRevalue) this.econ.berlinRevalue(y, m);
+      if (CM.Berlin) this.safeStep('柏林阶段目标', '', '跳过本月目标检查', () => CM.Berlin.targets(this));
+    }
+    if (CM.RailConcessions) this.safeStep('铁路经营权', '', '保留原状态，延后处理', () => CM.RailConcessions.monthly(this));
+    if (CM.Development) this.safeStep('物业开发结算', '', '保留原状态，延后处理', () => CM.Development.settleProperty(this));
+    if (CM.Berlin) this.safeStep('柏林辅助管理', '', '跳过本月辅助调度', () => CM.Berlin.manage(this));
+    // 核心财政（最高优先级：不吞错，异常时回滚保护存档）
     this.econ.payGrant(y, m);
     this.econ.serviceDebt(y, m);   // 债券：到期利息与本金、逾期处理（每月一次，不会重复结算）
-    this.recordHistory();
+    this.safeStep('数据统计与图表', '', '保留上一次有效数据', () => this.recordHistory());
     // 拥堵变化的年度基准：每年 1 月记一次（保留上一年的一份）；还没有时先记下当前月份
-    if (m === 1 || !(this.congRef && this.congRef.year)) { const sn = this.congSnapshot(); if (sn) { const R = this.congRef || (this.congRef = {}); if (R.year && R.year.ym < sn.ym) R.yearPrev = R.year; R.year = sn; } }
-    if (CM.Eras) { const er = CM.Eras.month(this); if (er) this.logEra(er, true); }   // 历史发展阶段的开始、结束与总结（v2.2）
-    if (CM.Milestones) CM.Milestones.onMonth(this);
+    this.safeStep('拥堵统计基准', '', '保留上一次有效数据', () => {
+      if (m === 1 || !(this.congRef && this.congRef.year)) { const sn = this.congSnapshot(); if (sn) { const R = this.congRef || (this.congRef = {}); if (R.year && R.year.ym < sn.ym) R.yearPrev = R.year; R.year = sn; } }
+    });
+    if (CM.Eras) this.safeStep('历史阶段纪事', '', '跳过本月阶段记录', () => { const er = CM.Eras.month(this); if (er) this.logEra(er, true); });   // 历史发展阶段的开始、结束与总结（v2.2）
+    if (CM.Milestones) this.safeStep('成就与纪事', '', '跳过本月成就检查', () => CM.Milestones.onMonth(this));
     if (this.draft) {
       this.draft.evalVer = -1; this.draft.compVer = -1;
       this.invalidatePrediction('城市状态已更新（' + y + '年' + m + '月），请重新计算预测');
@@ -1371,6 +1454,7 @@
     if (CM.Fleet && this.fleet) { CM.Fleet.sync(this); this.fleet.ver++; }
     this.model.cancelPredict();
     this.model.setNetwork(this.compiled);
+    this.tasks.quickCheck(this).forEach(o => this.logTask(o));
     const d = this.draft; if (d) { d.compVer = -1; d.evalVer = -1; this.invalidatePrediction(); }
     this.emit('network');
     this.emit('autosave', 'build');
@@ -1549,6 +1633,8 @@
       city: this.city.serialize(),
       trafficWarm: this.trafficWarmState(),
       net: this.net,
+      // 叠图只标出保存时正在运营的接驳站，避免停运或仅接了虚拟节点的车站引导邻城误接。
+      intercityStops: CM.DATA.cityLink?.frontier ? CM.CityLink.nodes(this.city, this.compiled, this.year()).map(f => f.stationId) : undefined,
       beState: this.beState || undefined,
       beRepair: this.beRepair || undefined,
       railConcession: this.railConcession || undefined,
@@ -1616,6 +1702,7 @@
       g.noTasks = !!s.noTasks && g.mode === 'free';
       dateLegacyLinks(s);
       g.net = s.net;
+      const repairedRail = CM.Takeover?.repairAlignments?.(g.net);
       g.tasks = CM.Tasks.restore(s.tasks);
       M.pruneLinks(g.net);
       M.pruneShared(g.net);
@@ -1635,7 +1722,7 @@
       const repairedLedger = g.econ.cur !== s.econ.cur;
       if (s.mapUpgrade?.guangfoSource) g.econ.restoreOpeningGrant(g.clock);
       if (CM.Guangfo) CM.Guangfo.seed(g.econ, s.econ.cityAccounts, s.mapUpgrade?.guangfoSource);
-      const reuseTraffic = !upgrade && !rulesUpgrade && !airportOpened && !s.__mapMigratedFrom && !s.mapUpgrade;
+      const reuseTraffic = !repairedRail && !upgrade && !rulesUpgrade && !airportOpened && !s.__mapMigratedFrom && !s.mapUpgrade;
       const warm = reuseTraffic && CM.TrafficCache?.guard && CM.SIM_STAMP && s.trafficWarm?.stamp === CM.SIM_STAMP ? s.trafficWarm : null;
       // 建城和上一次交通刷新之间可能已有拆迁，先恢复求解使用的小区输入。
       function* initModel(state) {

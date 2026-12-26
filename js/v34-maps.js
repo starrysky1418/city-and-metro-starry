@@ -278,6 +278,9 @@
       if (p.macro) { const ar = p.macro.areaRebase; if (ar && ar.oldBox && from > from0) { ar.oldBox[0] += dx; ar.oldBox[1] += dy; } else p.macro.areaRebase = { from: from, oldBox: [Math.round(dx),Math.round(dy),Math.round(sx*oW),Math.round(sy*oH)] }; }
       const prevNote = p.mapUpgrade && from > from0 ? p.mapUpgrade.note : '';
       p.mapUpgrade = { from: from0, to: m.mapVersion, at: [p.clock.y, p.clock.m, p.clock.d], note: (prevNote ? prevNote + '；' : '') + (spec.note || '') };
+      if (spec.taskNotes) for (const task of p.tasks?.active || []) {
+        if (task.kind === 'hist' && Object.hasOwn(spec.taskNotes, task.id)) task.desc = spec.taskNotes[task.id];
+      }
     }
   }
 
@@ -660,6 +663,20 @@
   }
 
 
+  // Resolve facility targets after station snapping and map offsets.
+  for (const { data } of Object.values(MAPS)) {
+    for (const task of [...(data.histTasks || []), ...(data.dynTasks || []), ...(data.scenarios || []),
+        ...(data.eras || []).flatMap(e => e.goals || []), ...(data.events || []).map(e => e.task)]) {
+      for (const a of task?.anchors || []) {
+        if (!a?.facilityId) continue;
+        const f = data.facilities?.find(item => item.id === a.facilityId);
+        const lm = f?.lm && data.landmarks?.find(item => item.id === f.lm);
+        const x = lm?.x ?? f?.at?.[0], y = lm?.y ?? f?.at?.[1];
+        if (Number.isFinite(x) && Number.isFinite(y)) Object.assign(a, { x, y });
+        else console.warn('Missing task facility', task.id, a.facilityId);
+      }
+    }
+  }
   CM.MAPS = MAPS;
   // 选择列表由易到难；同难度保留既有城市顺序，新地图按登记顺序接在同档末尾。
   const mapOrder = ['tutorial', 'gz', 'hz', 'hk', 'tp', 'tk'];

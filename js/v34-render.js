@@ -172,7 +172,7 @@
     const R = this.R, g = R.game, c = g.city, s = this.sent, msg = { type: 'state' };
     let any = false;
     if (s.city !== c) {
-      msg.base = { W: c.W, H: c.H, N: c.N, FS: c.FS, FW: c.FW, FH: c.FH, BS: c.BS, BW: c.BW, BH: c.BH, uid: c.uid, region: c.region, scenicHost: c.scenicHost, airportBox: c.airportBox, regions: c.regions.map(function (r) { return { scenic: !!r.scenic, relief: r.relief, sand: !!r.sand, form: r.form, plan: r.plan, maxHeight: r.maxHeight }; }) };
+      msg.base = { W: c.W, H: c.H, N: c.N, FS: c.FS, FW: c.FW, FH: c.FH, BS: c.BS, BW: c.BW, BH: c.BH, uid: c.uid, region: c.region, scenicHost: c.scenicHost, airportBox: c.airportBox, regions: c.regions.map(function (r) { return { scenic: !!r.scenic, hub: !!r.hub, relief: r.relief, sand: !!r.sand, form: r.form, plan: r.plan, maxHeight: r.maxHeight }; }) };
       s.city = c; s.roads = null; s.geoVer = null; s.terrainVer = null; s.version = null; s.roadVersion = null; s.lk = null; s.facm = undefined; s.mt = undefined; s.tod = undefined; s.viewKey = null; any = true;
     }
     if (s.roads !== c.roadGroups) {
@@ -1282,7 +1282,7 @@
         let col;
         if (L === LU.WATER) col = GROUND.farm[0];
         else if (L === LU.HILL) { col = GROUND.farm[0]; anyHill = true; }   // 山体另行平滑绘制（见下）
-        else if (L === LU.AIRPORT) col = GROUND.airport;
+        else if (L === LU.AIRPORT || (city.regions && city.regions[city.region[c]] && city.regions[city.region[c]].hub)) col = GROUND.airport;
       else if (city.street[c] && L !== LU.PARK) col = GROUND.urban[L] || GROUND.urban[0];
         else col = GROUND.farm[Math.floor(U.hash2(i >> 1, j >> 1, 3) * 3)];
         P(col).rect(i - px, j - px, 1 + 2 * px, 1 + 2 * px);
@@ -4187,7 +4187,7 @@
       ctx.setLineDash([8, 5]); ctx.stroke(); ctx.restore();
     }
     this.drawMetro(ctx, ui);
-    if (CM.CityLink) CM.CityLink.draw(this, ctx, (1 - under) * (1 - this.layerFade));
+    if (CM.CityLink) CM.CityLink.draw(this, ctx, (CM.DATA.cityLink?.frontier && CM.tools?.tool === 'line' ? 1 : 1 - under) * (1 - this.layerFade));
     if (CM.Juris) CM.Juris.draw(this, ctx, (1 - under) * (1 - this.layerFade));   // 一图两城（v3.3）：两城的陆地边界
     this.drawPortals(ctx, (1 - under) * (1 - this.layerFade));
     if (agents && !(g.mapId === 'be' && CM.BerlinWar && CM.BerlinWar.closed(g.clock))) agents.drawTrains(ctx, this, ui);
@@ -6220,8 +6220,9 @@
       if (pair && pair[1] === lid) continue; // 同一组实体站台只建一次
       const t = lid ? MT.platType(s, lid) : s.type, a0 = lid ? MT.platformDir(net, s.id, lid) : (s.ax != null ? s.ax : null), a = a0 == null ? 0 : a0;   // 还没接线的车站：拖动建站定下的走向（ax，v3.9）
       const o = lid && s.po ? s.po[lid] : null, key = o ? o[0].toFixed(2) + ',' + o[1].toFixed(2) : '';   // 站台点不同的线路各自成一座站台（v4.1）
-      let gr = groups.find(function (x) { return x.t === t && angGap(x.a, a) < 0.21 && x.key === key; });
-      if (!gr) groups.push(gr = { t: t, a: a, key: key, lines: [] });
+      const dKey = t === 'underground' && lid && s.dt && Number.isInteger(s.dt[lid]) ? String(s.dt[lid]) : '';   // 地下层数不同（含上下叠层）垂直叠放，不横向挤开
+      let gr = groups.find(function (x) { return x.t === t && angGap(x.a, a) < 0.21 && x.key === key && x.dKey === dKey; });
+      if (!gr) groups.push(gr = { t: t, a: a, key: key, dKey: dKey, lines: [] });
       gr.lines.push(lid);
     }
     const out = [];

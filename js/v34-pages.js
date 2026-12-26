@@ -42,6 +42,10 @@
       if (next.name !== undefined) next.customName = true;
       if (next.color !== undefined) next.customColor = true;
     }
+    if (next.name !== undefined && M.lineNumFromName) {
+      const parsedNum = M.lineNumFromName(next.name);
+      if (parsedNum != null) next.num = parsedNum;
+    }
     delete next._auto;
     patchDisplay(g, 'lines', lid, next);
     const R = this.R; R.labelImage = null; R.metroOrder = null; R._smC = null;
@@ -481,7 +485,7 @@
           const x = CM.Metro.xferKind(C, k, lines[i].id, lines[j].id);
           b.appendChild(h('div', { class: 'chg small' }, h('span', null, h('span', { class: 'dot', style: { background: AX.line(lines[i]), marginRight: '4px' } }), lines[i].name, ' ⇄ ', h('span', { class: 'dot', style: { background: AX.line(lines[j]), marginRight: '4px' } }), lines[j].name, ' · ', x.label), h('span', { class: 'num' }, '约 ' + U.fmtNum(x.min, 1) + ' 分钟')));
         }
-        if (lines.length > 1) b.appendChild(h('div', { class: 'note' }, '平行线路可在「建设」中设置双岛同台换乘。交叉线路经节点换乘，跨层或错开的站台需额外步行。'));
+        if (lines.length > 1) b.appendChild(h('div', { class: 'note' }, '平行线路可在「建设」中设置双岛同台或上下叠层（叠岛式）换乘。交叉线路经节点换乘，跨层或错开的站台需额外步行。'));
         // 换乘通道（v3.7）：玩家自建，两座车站之间不再自动步行换乘
         const CL = C.links || [], sdL = g.model.stDaily; let nLink = 0;
         CL.forEach(function (L, q) {
@@ -625,6 +629,47 @@
           : '同层、同制式的两条线路，站台夹角不超过 15°，间距不超过 30 m。'),
         hasPair ? h('div', { class: 'tiny muted' }, '配对线路换乘时间减半，站内换乘能力提高 20%。移动或旋转其中一座站台可解除配对。') : null,
         hasPair && official ? h('div', { class: 'tiny muted' }, '改建费用见草案明细。') : null, issues));
+      // 上下叠层（叠岛式）：两条平行地下线路垂直正下方叠放
+      const sChoices = h('div', { class: 'plat-levels pair-options' });
+      const sPick = function (pair) {
+        const result = g.edit(n => M.setStacked(n, id, pair));
+        if (result?.error) self.toast(result.error, 'bad');
+      };
+      const sOption = function (pair, active, label) {
+        sChoices.appendChild(h('button', {
+          class: 'btn sm ' + (active ? 'primary' : 'ghost'), 'aria-pressed': String(active),
+          onclick: function () { if (!active) sPick(pair); },
+        }, label));
+      };
+      sOption(null, !s.xs, '不叠层');
+      const sBlocked = [];
+      M.withSegIndex([net], function () {
+        for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+          let a = lines[i], b = lines[j];
+          const active = s.xs?.includes(a.id) && s.xs.includes(b.id);
+          if (active && s.xs[0] === b.id) [a, b] = [b, a];
+          const reason = M.stackedIssue(net, s, a.id, b.id);
+          const label = h('span', { class: 'row' },
+            h('span', { class: 'dot', style: { background: AX.line(a) } }), h('span', null, a.name), ' ⇅ ',
+            h('span', { class: 'dot', style: { background: AX.line(b) } }), h('span', null, b.name));
+          if (!reason) sOption([a.id, b.id], !!active, label);
+          else {
+            const x = M.platformDir(net, id, a.id), y = M.platformDir(net, id, b.id);
+            const angle = Number.isFinite(x) && Number.isFinite(y) ? Math.acos(Math.min(1, Math.abs(Math.cos(x - y)))) * 180 / Math.PI : 0;
+            const gap = M.platSepM(s, a.id, b.id);
+            sBlocked.push(h('div', { class: 'pair-issue tiny muted' }, label,
+              h('div', null, U.fmtNum(angle, 1) + '° · ' + U.fmtNum(gap, 1) + ' m · ', reason)));
+          }
+        }
+      });
+      const hasStack = sChoices.childElementCount > 1;
+      const sIssues = sBlocked.length ? h('details', { class: 'pair-details', open: !hasStack && !hasPair },
+        h('summary', { class: 'small' }, '暂不可叠层的线路', ' (' + sBlocked.length + ')'), sBlocked) : null;
+      b.appendChild(h('div', { class: 'field' }, h('label', null, '上下叠层换乘（叠岛式）'), sChoices,
+        h('div', { class: 'tiny muted' }, hasStack
+          ? '两条平行地下线垂直正下方叠放（如 B1/B2），换乘时间缩至 72%、站内换乘能力 +10%，低于双岛同台但远快于长通道。'
+          : '需两条地下线路、站台夹角不超过 15° 且间距不超过 30 m（不限同制式）。'),
+        hasStack ? h('div', { class: 'tiny muted' }, '双层框架结构另加 18% 车站基准造价，深埋地下层按层数加价（B2 +25%、B3 +55%），明细见草案。') : null, sIssues));
     }
     const tc = h('div', { class: 'seg-ctl' });
     for (const t of ['underground', 'surface', 'elevated']) tc.appendChild(h('button', { class: s.type === t ? 'on' : '', onclick: function () { const c = latest(); if (c && c.type !== t) g.edit(function (n) { n.stations[id].type = t; M.normalizeLevels(n); }); } }, CFG.metro.typeName[t], official && official.type === t && s.type !== t ? h('small', null, '（已建）') : null));
@@ -640,6 +685,25 @@
       }
       b.appendChild(h('div', { class: 'field' }, h('label', null, '各线路站台层（天地换乘）'), box,
         h('div', { class: 'tiny muted' }, '每条线可用不同的站台层；新增一层按 ' + Math.round((CFG.metro.levelFactor || 0.6) * 100) + '% 车站造价计费。')));
+    }
+    // 手动地下层数（B1 / B2 / B3）：仅对地下站台线路显示，支持提前埋深或精准上下错层
+    const underLines = lines.filter(l => M.platType(s, l.id) === 'underground');
+    if (underLines.length && !s.portal) {
+      const dBox = h('div', { class: 'plat-levels' });
+      for (const l of underLines) {
+        const curD = M.platDepth(s, l.id), offD = official && M.platType(official, l.id) === 'underground' ? M.platDepth(official, l.id) : null;
+        const ctl = h('div', { class: 'seg-ctl' });
+        const opts = [[null, '自动', '按线路交叉顺序自动分配深度'], [0, 'B1', '地下一层（基准造价）'], [1, 'B2', '地下二层（深基坑 +25% 造价，日运营 +6%）'], [2, 'B3', '地下三层（超深基坑 +55% 造价，日运营 +12%）']];
+        for (const [val, txt, tip] of opts) {
+          ctl.appendChild(h('button', {
+            class: curD === val ? 'on' : '', 'data-tip': tip,
+            onclick: function () { const c = latest(); if (c && M.platDepth(c, l.id) !== val) g.edit(function (n) { M.setPlatDepth(n, id, l.id, val); }); },
+          }, txt, offD === val && curD !== val && val != null ? h('small', null, '（已建）') : null));
+        }
+        dBox.appendChild(h('div', { class: 'plat-row' }, h('span', { class: 'plat-line' }, h('span', { class: 'dot', style: { background: AX.line(l) } }), l.name), ctl));
+      }
+      b.appendChild(h('div', { class: 'field' }, h('label', null, '地下站台层数（手动埋深）'), dBox,
+        h('div', { class: 'tiny muted' }, 'B1 为基准造价，B2 +25%、B3 +55%；加深站台按差价计入草案，变浅不退款。')));
     }
     // 站台方向（v2.1 玩家反馈）：每条线路的站台直线段朝向，草案中随时可调（含尚未确认建设的车站）；自动时随相邻轨道取顺直方向
     if (lines.length) {
@@ -1245,6 +1309,19 @@
         h('div', { class: 'seg-ctl' }, M.PL_LIST.slice(1).map(function (pl) {
           const n = st.filter(function (id) { return M.PL_LIST.indexOf(M.platLen(net.stations[id])) < M.PL_LIST.indexOf(pl); }).length;
           return h('button', { onclick: function () { preview('站台统一加长到 ' + mc.carsBySize[pl] + ' 节', function (nn) { for (const id of st) { const s = nn.stations[id]; if (s && M.PL_LIST.indexOf(M.platLen(s)) < M.PL_LIST.indexOf(pl)) M.setPlatLen(s, pl); } }, n); } }, '至少 ' + mc.carsBySize[pl] + ' 节（' + n + '）');
+        }))));
+      // 统一站台形式（岛式 / 侧式 / 一岛两侧）
+      el.appendChild(h('div', { class: 'field', style: { marginTop: '10px' } }, h('label', null, '统一站台形式'),
+        h('div', { class: 'seg-ctl' }, M.PF_LIST.map(function (pf) {
+          const n = st.filter(function (id) { return M.platForm(net.stations[id]) !== pf; }).length;
+          return h('button', { onclick: function () {
+            preview('站台形式统一改为' + M.pfName[pf], function (nn) {
+              for (const id of st) {
+                const s = nn.stations[id];
+                if (s && M.platForm(s) !== pf) { if (pf !== M.defPf(s.type)) s.pf = pf; else delete s.pf; }
+              }
+            }, n);
+          } }, M.pfName[pf] + '（' + n + '）');
         }))));
     }
     if (sg.length) {
@@ -2650,7 +2727,7 @@
         h('div', { class: 'fe-head' }, h('div', { class: 'fe-price' }, val, sub), modeBox),
         distBox, flatBox,
         h('div', { class: 'fe-actions' }, status, h('span', { class: 'grow' }), resetBtn, applyBtn),
-        h('div', { class: 'fo-auto fe-auto' }, h('span', { class: 'grow' }, h('b', null, '随物价自动调价'), h('small', null, '每年 1 月按物价涨幅调整票价，满意度每次略降。客流也会跟着变，不是白赚')), autoSw)),
+        h('div', { class: 'fo-auto fe-auto' }, h('span', { class: 'grow' }, h('b', null, '随物价自动调价'), h('small', null, '每年 1 月按物价涨幅调整票价，不额外降低满意度。客流也会跟着变，不是白赚')), autoSw)),
       h('div', { class: 'fe-side' },
         card('票价阶梯', '浅色为现行票价', ladder),
         card('调价预估', '按现在的客流估算', tiles),
@@ -2766,7 +2843,11 @@
         left != null ? h('span', { class: 'tk-due' }, CM.icon('hourglass', 12), left > 0 ? '剩 ' + left + ' 个月' : '本月到期') : null);
     };
     const card = function (t) {
-      const ev = t.progress || T.evaluate(t, g);
+      const timing = CM.Tasks.timing(t);
+      const live = timing === 'network' || (timing === 'traffic' && g.model.settled && !g.model.dailyStale && g.model.trafficReady());
+      const pendingTraffic = timing === 'traffic' && (!live || g.model.hasReviewWork());
+      const result = live ? T.evaluate(t, g) : (t.progress || T.evaluate(t, g));
+      const ev = pendingTraffic ? { ...result, ok: false } : result;
       const dl = U.ymIndex(t.deadline[0], t.deadline[1]), st0 = t.issuedAt ? U.ymIndex(t.issuedAt[0], t.issuedAt[1]) : dl - 24;
       const left = dl - ym, span = Math.max(1, dl - st0), used = U.clamp((ym - st0) / span, 0, 1);
       const urg = left <= 3 ? 'hot' : (left <= 12 ? 'warm' : '');
@@ -2778,14 +2859,9 @@
         h('div', { class: 'grow' }, h('div', { class: 'tk-meta' }, h('span', { class: 'tiny muted' }, ty[1])), h('b', { class: 'tk-title' }, metricText(t, t.title))),
         this.taskRing(ev.value, ev.ok ? 'ok' : '')));
       const th = themeRow(t); if (th) c.appendChild(th);
-      if (t.optional) c.appendChild(h('div', { class: 'tk-basis tiny' }, CM.icon('tree', 12), '这项任务要把地铁修进「' + (t.scenicName || '风景区') + '」，可做可不做：完成照常有奖励，未完成不扣拨款和满意度。'));
+      if (t.optional) c.appendChild(h('div', { class: 'tk-basis tiny' }, CM.icon(t.optional === 'service' ? 'info' : 'tree', 12), t.optional === 'service' ? '这是一项可选的地方地铁服务任务，可做可不做：完成照常有奖励，未完成不扣拨款和满意度。' : '这项任务要把地铁修进「' + (t.scenicName || '风景区') + '」，可做可不做：完成照常有奖励，未完成不扣拨款和满意度。'));
       c.appendChild(h('div', { class: 'tk-desc' }, metricText(t, t.desc)));
       if (t.delayNote) c.appendChild(h('div', { class: 'tk-basis tiny muted' }, CM.icon('hourglass', 12), t.delayNote));
-      if (ev.ok && !t.graced) {
-        const months = (t.sustain || 1) - (t.streak || 0);
-        c.appendChild(h('div', { class: 'tk-met' }, CM.icon('check', 14), h('b', null, '已达标'),
-          h('span', null, months > 1 ? '还要再保持 ' + months + ' 个月，下月初起计' : '下月初结算即完成')));
-      }
       const tb = tipsBox(t); if (tb) c.appendChild(tb);
       // 目标与当前值；连接任务列出每个站点区域是否已有车站
       const combo = t.type === 'combo';
@@ -2804,12 +2880,12 @@
       // 统计口径（v1.9）：工作日 / 周末 / 周平均等
       const basis = CM.Tasks.basisOf ? CM.Tasks.basisOf(t) : null;
       if (basis && basis !== 'net') c.appendChild(h('div', { class: 'tk-basis tiny muted' }, CM.icon('calMonth', 12), '统计口径：' + CM.Tasks.BASIS[basis] + (t.type === 'ridership' && t.basis === 'wd' ? '（任务发布时的口径）' : '')));
-      if (t.type === 'zoneCong' && t.metric === 'carShare') c.appendChild(h('div', { class: 'tk-basis tiny muted' }, '按最近 3 个月平均评估，已有 ' + (t.samples || []).length + ' 个月记录'));
+      if (pendingTraffic) c.appendChild(h('div', { class: 'tk-basis tiny muted' }, CM.icon('hourglass', 12), '交通数据更新中，核实后自动结算'));
       if (t.graced) c.appendChild(h('div', { class: 'tk-basis tiny muted' }, CM.icon('shield', 12), t.graced));
       if (t.facDelay) c.appendChild(h('div', { class: 'tk-basis tiny muted' }, CM.icon('hourglass', 12), t.facDelay));
       const cheapNow = !!ev.cheap || (ev.parts || []).some(function (p) { return p.cheap; });
       if (cheapNow && !t.graced) c.appendChild(h('div', { class: 'tk-basis tiny bad' }, CM.icon('warn', 12), '票价低于任务发布时，指标达标也不计入'));
-      if (t.sustain && !(t.type === 'zoneCong' && t.metric === 'carShare')) {
+      if (t.sustain) {
         const dots = h('span', { class: 'tk-dots' });
         for (let k = 0; k < t.sustain; k++) dots.appendChild(h('i', { class: k < (t.streak || 0) ? 'on' : '' }));
         c.appendChild(h('div', { class: 'tk-sustain' }, '需连续满足 ' + t.sustain + ' 个月', dots, h('span', { class: 'tiny muted' }, '已 ' + (t.streak || 0) + ' 个月')));
@@ -2817,7 +2893,7 @@
       // 期限条
       c.appendChild(h('div', { class: 'tk-time' },
         h('div', { class: 'tk-tbar' }, h('i', { style: { width: (used * 100).toFixed(1) + '%' } })),
-        h('div', { class: 'tk-tl' }, CM.icon('hourglass', 13), h('b', null, left > 0 ? '剩 ' + left + ' 个月' : '本月到期'), h('span', { class: 'muted' }, '截止 ' + t.deadline[0] + '年' + t.deadline[1] + '月 · 每月初评估'))));
+        h('div', { class: 'tk-tl' }, CM.icon('hourglass', 13), h('b', null, left > 0 ? '剩 ' + left + ' 个月' : '本月到期'), h('span', { class: 'muted' }, '截止 ' + t.deadline[0] + '年' + t.deadline[1] + '月 · ' + CM.Tasks.timingText(t)))));
       // 奖励与后果（可选挑战未完成只扣满意度）
       if (ch && t.kind === 'opt') c.appendChild(h('div', { class: 'tk-stakes' },
         h('span', { class: 'tk-chip good' }, CM.icon('gift', 13), '奖励 ' + U.fmtMoney(t.reward)), h('span', { class: 'tk-chip good' }, CM.icon('smile', 13), '满意度 +4（6 个月）'),
@@ -2916,7 +2992,7 @@
         h('div', { class: 'row', style: { gap: '6px', marginTop: '8px', flexWrap: 'wrap' } },
           ...(function () {
             // 「重新跑满」（v3.0）：玩家选这条线按市区线路（每公里客流）还是市郊线路（沿线覆盖率）考核
-            const take = function (mode) { const t = T.accept(g, o.id, mode ? { mode: mode } : null); if (t) { g.logEvent({ tag: '任务', title: '接受挑战：' + t.title, desc: t.desc }); g.touch(); self.markUnsaved(); self.toast('已接受挑战：' + t.title + '，期限 ' + t.deadline[0] + '年' + t.deadline[1] + '月', 'good'); } self.rerenderPage(); };
+            const take = function (mode) { const t = T.accept(g, o.id, mode ? { mode: mode } : null); if (t) { g.logEvent({ tag: '任务', title: '接受挑战：' + t.title, desc: t.desc }); g.touch(); self.markUnsaved(); self.toast('已接受挑战：' + t.title + '，期限 ' + t.deadline[0] + '年' + t.deadline[1] + '月', 'good'); T.quickCheck(g).forEach(o => g.logTask(o)); } self.rerenderPage(); };
             if (o.modes) {
               const limit = CM.Tasks.SUBURBAN_COVERAGE_LIMIT, full = CM.Tasks.lineCoverage(g, o.line) >= limit;
               const tip = full ? '沿线步行覆盖率已达 90%，可按市区线路接受挑战。' : '以市郊为主的线路：考核沿线 1.5 km 内步行 15 分钟可达本线车站的居民比例（接受时 +12 个百分点，上限 90%）';

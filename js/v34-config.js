@@ -139,7 +139,7 @@
       levelM: { underground: -15, surface: 0, elevated: 12 }, // 轨面高程（米）
       levelFactor: 0.6,         // 天地换乘：同站增设另一层站台按该建设方式车站造价的 60% 计（共用站厅与出入口）DEFAULT
       levelXferMin: 0.9,        // 天地换乘：进出非主站台层多走的垂直通道时间（分钟，上下车各计一次；v4.1 玩家反馈由 1.5 缩短，换乘一次约多走 1.8 分钟）DEFAULT
-      sizeName: { S: '小型', M: '中型', L: '大型', XL: '超大型' },
+      sizeName: { S: '小型', M: '中型', L: '大型', XL: '超大型枢纽' },
       typeName: { underground: '地下', surface: '地面', elevated: '高架' },
       height: { underground: -0.11, surface: 0.0, elevated: 0.075 }, // 视觉高度（格）
     },

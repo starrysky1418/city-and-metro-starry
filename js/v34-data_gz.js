@@ -106,28 +106,28 @@
       // 片区（juris: 'fs'）：按镇街划分；pop 为提前开放的人口门槛（佛山的人口，见 game.js），facPopRef 为片区设施出现门槛的人口基准（原佛山图的值）
       regions: [
         { id: 'xiqiao_s', name: '西樵山风景区', geo: { park: '西樵山风景名胜区' }, open: null, scenic: true, relief: 340, note: '国家级风景名胜区，山顶有南海观音' },
-        { id: 'xincheng', name: '佛山新城（东平）', poly: xincheng, open: 2003, plan: 'newtown', pop: 4.5e6, note: '2003 年前后起规划东平新城，2011 年前后更名佛山新城（史实）' },
-        { id: 'qiandenghu', name: '千灯湖（金融高新区）', poly: qiandenghu, open: 2004, plan: 'cbd', pop: 4.7e6, note: '2007 年前后设立广东金融高新技术服务区（史实）' },
-        { id: 'zumiao', name: '祖庙（禅城老城）', streets: ['祖庙街道'], open: 1990, plan: 'oldmix' },
-        { id: 'shiwan', name: '石湾（陶都）', streets: ['石湾镇街道'], open: 1990, plan: 'resind' },
-        { id: 'zhangcha', name: '张槎（针织）', streets: ['张槎街道'], open: 1990, plan: 'resind' },
-        { id: 'guicheng', name: '桂城（南海城区）', streets: ['桂城街道'], open: 1990, plan: 'mix' },
-        { id: 'daliang', name: '大良（顺德城区）', streets: ['大良街道'], open: 1990, plan: 'oldmix' },
-        { id: 'ronggui', name: '容桂（家电）', streets: ['容桂街道'], open: 1990, plan: 'resind' },
-        { id: 'beijiao', name: '北滘（家电）', streets: ['北滘镇'], open: 1992, plan: 'ind', pop: 2.6e6, note: '1992 年顺德撤县设市（史实）' },
-        { id: 'dali', name: '大沥·黄岐（铝材）', streets: ['大沥镇'], open: 1992, plan: 'resind', pop: 2.6e6, note: '1992 年南海撤县设市（史实）' },
-        { id: 'lecong', name: '乐从（家具）', streets: ['乐从镇'], open: 1993, plan: 'resind', pop: 2.75e6 },
-        { id: 'nanzhuang', name: '南庄（陶瓷）', streets: ['南庄镇'], open: 1995, plan: 'ind', pop: 3.0e6 },
-        { id: 'chencun', name: '陈村（花卉）', streets: ['陈村镇'], open: 1995, plan: 'res', pop: 3.0e6 },
-        { id: 'lunjiao', name: '伦教（木工机械）', streets: ['伦教街道'], open: 1995, plan: 'resind', pop: 3.0e6 },
-        { id: 'longjiang', name: '龙江（家具）', streets: ['龙江镇'], open: 1998, plan: 'resind', pop: 3.6e6 },
-        { id: 'leliu', name: '勒流', streets: ['勒流街道'], open: 2000, plan: 'resind', pop: 4.1e6 },
-        { id: 'lishui', name: '里水', streets: ['里水镇'], open: 2000, plan: 'res', pop: 4.1e6 },
-        { id: 'shishan', name: '狮山（汽车·大学城）', streets: ['狮山镇'], open: 2000, plan: 'ind', pop: 4.1e6, note: '2003 年前后起建设南海大学城与软件科技园（史实）' },
-        { id: 'jiujiang', name: '九江', streets: ['九江镇'], open: 2003, plan: 'res', pop: 4.5e6 },
-        { id: 'xiqiao', name: '西樵·丹灶', streets: ['西樵镇', '丹灶镇'], open: 2005, plan: 'res', pop: 4.8e6 },
-        { id: 'xingtan', name: '杏坛·均安', streets: ['杏坛镇', '均安镇'], open: 2005, plan: 'res', pop: 4.8e6 },
-        { id: 'sanshui_e', name: '三水东部（乐平·云东海·芦苞·大塘）', streets: ['乐平镇', '云东海街道', '芦苞镇', '大塘镇'], open: 2003, plan: 'resind', pop: 4.5e6, note: '1993 年三水撤县设市，2002 年 12 月改设佛山市三水区（史实）' },
+        { id: 'xincheng', name: '佛山新城（东平）', poly: xincheng, open: 2014, plan: 'newtown', pop: 4.5e6, note: '2003 年前后起规划东平新城，2011 年前后更名佛山新城（史实）' },
+        { id: 'qiandenghu', name: '千灯湖（金融高新区）', poly: qiandenghu, open: 2008, plan: 'cbd', pop: 4.7e6, note: '2007 年前后设立广东金融高新技术服务区（史实）' },
+        { id: 'zumiao', name: '祖庙（禅城老城）', streets: ['祖庙街道'], open: 2008, plan: 'oldmix' },
+        { id: 'shiwan', name: '石湾（陶都）', streets: ['石湾镇街道'], open: 2008, plan: 'resind' },
+        { id: 'zhangcha', name: '张槎（针织）', streets: ['张槎街道'], open: 2008, plan: 'resind' },
+        { id: 'guicheng', name: '桂城（南海城区）', streets: ['桂城街道'], open: 2008, plan: 'mix' },
+        { id: 'daliang', name: '大良（顺德城区）', streets: ['大良街道'], open: 2021, plan: 'oldmix' },
+        { id: 'ronggui', name: '容桂（家电）', streets: ['容桂街道'], open: 2021, plan: 'resind' },
+        { id: 'beijiao', name: '北滘（家电）', streets: ['北滘镇'], open: 2021, plan: 'ind', pop: 2.6e6, note: '1992 年顺德撤县设市（史实）' },
+        { id: 'dali', name: '大沥·黄岐（铝材）', streets: ['大沥镇'], open: 2014, plan: 'resind', pop: 2.6e6, note: '1992 年南海撤县设市（史实）' },
+        { id: 'lecong', name: '乐从（家具）', streets: ['乐从镇'], open: 2021, plan: 'resind', pop: 2.75e6 },
+        { id: 'nanzhuang', name: '南庄（陶瓷）', streets: ['南庄镇'], open: 2014, plan: 'ind', pop: 3.0e6 },
+        { id: 'chencun', name: '陈村（花卉）', streets: ['陈村镇'], open: 2021, plan: 'res', pop: 3.0e6 },
+        { id: 'lunjiao', name: '伦教（木工机械）', streets: ['伦教街道'], open: 2021, plan: 'resind', pop: 3.0e6 },
+        { id: 'longjiang', name: '龙江（家具）', streets: ['龙江镇'], open: 2021, plan: 'resind', pop: 3.6e6 },
+        { id: 'leliu', name: '勒流', streets: ['勒流街道'], open: 2021, plan: 'resind', pop: 4.1e6 },
+        { id: 'lishui', name: '里水', streets: ['里水镇'], open: 2014, plan: 'res', pop: 4.1e6 },
+        { id: 'shishan', name: '狮山（汽车·大学城）', streets: ['狮山镇'], open: 2014, plan: 'ind', pop: 4.1e6, note: '2003 年前后起建设南海大学城与软件科技园（史实）' },
+        { id: 'jiujiang', name: '九江', streets: ['九江镇'], open: 2014, plan: 'res', pop: 4.5e6 },
+        { id: 'xiqiao', name: '西樵·丹灶', streets: ['西樵镇', '丹灶镇'], open: 2014, plan: 'res', pop: 4.8e6 },
+        { id: 'xingtan', name: '杏坛·均安', streets: ['杏坛镇', '均安镇'], open: 2021, plan: 'res', pop: 4.8e6 },
+        { id: 'sanshui_e', name: '三水东部（乐平·云东海·芦苞·大塘）', streets: ['乐平镇', '云东海街道', '芦苞镇', '大塘镇'], open: 2014, plan: 'resind', pop: 4.5e6, note: '1993 年三水撤县设市，2002 年 12 月改设佛山市三水区（史实）' },
         { id: 'sanshui', name: '三水（本图以外）', district: ['三水区'], open: null, empty: true, passOnly: true, lockNote: '佛山市三水区，不在本图开放范围：线路可以穿过，不能设站' },
       ].map(function (r) { return Object.assign(r, { juris: 'fs', facPopRef: 7.4e6 }); }),
       // 1990 年人口与就业中心（估算，人/km²；r 约为影响半径 km）
@@ -224,28 +224,28 @@
       ],
       // 本地历史主题任务：参考佛山的发展需求，不要求复刻真实线路走向（奖励单位：万元，1990 年价格）
       histTasks: [
-        { id: 'fs1', appear: [1990, 6], deadline: [1999, 12], type: 'connect', reward: rw(60000), title: '禅城第一线', desc: '连接佛山站、祖庙与季华园，为佛山老城修第一条地铁。祖庙周围只能走地下，要选好走向。', anchors: [an('佛山站', 'fsz'), an('祖庙', 'zm'), an('季华园', 'jhy')] },
-        { id: 'fs2', appear: [1994, 1], deadline: [2004, 12], type: 'connect', reward: rw(70000), title: '禅桂一线', desc: '禅城和桂城之间的往来越来越多。连接祖庙、朝安、桂城与千灯湖。', anchors: [an('祖庙', 'zm'), an('朝安', 'ca'), an('桂城', 'gc'), an('千灯湖', 'qdh')] },
-        { id: 'fs3', appear: [2003, 6], deadline: [2010, 12], type: 'connect', reward: rw(80000), title: '佛山新城', desc: '东平新城开始建设，世纪莲体育中心也要落成。连接季华园、澜石与世纪莲，地铁要跨过东平水道。', anchors: [an('季华园', 'jhy'), an('澜石', 'lans'), an('世纪莲', 'sjl')] },
-        { id: 'fs4', appear: [2004, 1], deadline: [2012, 12], type: 'connect', reward: rw(80000), title: '北滘家电城', desc: '北滘的家电企业雇了几十万工人，和佛山新城之间往来频繁。连接新城东、潭洲会展一带与北滘。', anchors: [an('新城东', 'xcd'), an('潭洲会展', 'tz', 4), an('北滘', 'bjgy')] },
-        { id: 'fs5', appear: [2005, 1], deadline: [2014, 12], type: 'connect', reward: rw(80000), title: '顺德城区', desc: '大良和容桂连成一片，是顺德人口最多的地方。连接大良钟楼、顺德人民医院一带与容桂。', anchors: [an('大良钟楼', 'dlzl'), an('顺德人民医院', 'sdrm'), an('容桂', 'rg', 4)] },
-        { id: 'fs6', appear: [2008, 1], deadline: [2016, 12], type: 'connect', reward: rw(80000), title: '南海大学城与狮山', desc: '狮山的大学城和工业园离禅城很远。连接南海大学城、博爱中路与罗村。', anchors: [an('南海大学城', 'dxc'), an('博爱中路', 'bazl'), an('罗村', 'lc')] },
-        { id: 'fs7', appear: [2012, 1], deadline: [2017, 12], type: 'connect', reward: rw(70000), title: '佛山西站接驳', desc: '佛山西站将在 2017 年 12 月启用。启用前连接佛山西站、罗村与佛山站。', anchors: [an('佛山西站', 'xz'), an('罗村', 'lc'), an('佛山站', 'fsz')] },
+        { id: 'fs1', appear: [2010, 6], deadline: [2019, 12], type: 'connect', reward: rw(60000), title: '禅城第一线', desc: '连接佛山站、祖庙与季华园，为佛山老城修第一条地铁。祖庙周围只能走地下，要选好走向。', anchors: [an('佛山站', 'fsz'), an('祖庙', 'zm'), an('季华园', 'jhy')] },
+        { id: 'fs2', appear: [2011, 1], deadline: [2021, 12], type: 'connect', reward: rw(70000), title: '禅桂一线', desc: '禅城和桂城之间的往来越来越多。连接祖庙、朝安、桂城与千灯湖。', anchors: [an('祖庙', 'zm'), an('朝安', 'ca'), an('桂城', 'gc'), an('千灯湖', 'qdh')] },
+        { id: 'fs3', appear: [2014, 6], deadline: [2021, 12], type: 'connect', reward: rw(80000), title: '佛山新城', desc: '东平新城开始建设，世纪莲体育中心也要落成。连接季华园、澜石与世纪莲，地铁要跨过东平水道。', anchors: [an('季华园', 'jhy'), an('澜石', 'lans'), an('世纪莲', 'sjl')] },
+        { id: 'fs4', appear: [2021, 1], deadline: [2029, 12], type: 'connect', reward: rw(80000), title: '北滘家电城', desc: '北滘的家电企业雇了几十万工人，和佛山新城之间往来频繁。连接新城东、潭洲会展一带与北滘。', anchors: [an('新城东', 'xcd'), an('潭洲会展', 'tz', 4), an('北滘', 'bjgy')] },
+        { id: 'fs5', appear: [2022, 1], deadline: [2031, 12], type: 'connect', reward: rw(80000), title: '顺德城区', desc: '大良和容桂连成一片，是顺德人口最多的地方。连接大良钟楼、顺德人民医院一带与容桂。', anchors: [an('大良钟楼', 'dlzl'), an('顺德人民医院', 'sdrm'), an('容桂', 'rg', 4)] },
+        { id: 'fs6', appear: [2014, 1], deadline: [2022, 12], type: 'connect', reward: rw(80000), title: '南海大学城与狮山', desc: '狮山的大学城和工业园离禅城很远。连接南海大学城、博爱中路与罗村。', anchors: [an('南海大学城', 'dxc'), an('博爱中路', 'bazl'), an('罗村', 'lc')] },
+        { id: 'fs7', appear: [2014, 1], deadline: [2017, 12], type: 'connect', reward: rw(70000), title: '佛山西站接驳', desc: '佛山西站将在 2017 年 12 月启用。启用前连接佛山西站、罗村与佛山站。', anchors: [an('佛山西站', 'xz'), an('罗村', 'lc'), an('佛山站', 'fsz')] },
         { id: 'fs8', appear: [2012, 1], deadline: [2020, 12], type: 'coverage', target: 0.18, juris: 'fs', reward: rw(80000), title: '地铁覆盖近两成人口', desc: '2020 年底前，步行 15 分钟可到达地铁站的人口不低于佛山全市人口的 18%（广州的人口不计入）。佛山的人口分散在各镇，只靠一两条线做不到。' },
       ],
       dynTasks: [
-        { id: 'fsd1', from: [1996, 1], to: [2008, 12], type: 'connect', months: 36, reward: rw(30000), title: '乐从家具城', desc: '乐从的家具市场每天吸引大批采购商。连接乐从、世纪莲与季华园。', anchors: [an('乐从', 'lec', 4), an('世纪莲', 'sjl'), an('季华园', 'jhy')] },
-        { id: 'fsd2', from: [1998, 1], to: [2012, 12], type: 'connect', months: 36, reward: rw(30000), title: '大沥进城', desc: '大沥的铝材厂和黄岐的大型住宅区离桂城很近。连接大沥、盐步与桂城。', anchors: [an('大沥', 'dl', 4), an('盐步', 'ys'), an('桂城', 'gc')] },
-        { id: 'fsd3', from: [2004, 1], to: [2016, 12], type: 'connect', months: 36, reward: rw(32000), title: '张槎与石湾', desc: '张槎的针织厂和石湾的陶瓷厂工人多住在老城。连接张槎、石湾与祖庙。', anchors: [an('张槎', 'zc'), an('石湾', 'sw'), an('祖庙', 'zm')] },
-        { id: 'fsd4', from: [2010, 1], to: [2022, 12], type: 'connect', months: 36, reward: rw(35000), title: '容桂家电城通勤', desc: '容桂的家电厂吸引大批工人。连接容桂、大良钟楼与顺德站。', anchors: [an('容桂', 'rg', 4), an('大良钟楼', 'dlzl'), an('顺德站', 'sdz')] },
+        { id: 'fsd1', from: [2021, 1], to: [2033, 12], type: 'connect', months: 36, reward: rw(30000), title: '乐从家具城', desc: '乐从的家具市场每天吸引大批采购商。连接乐从、世纪莲与季华园。', anchors: [an('乐从', 'lec', 4), an('世纪莲', 'sjl'), an('季华园', 'jhy')] },
+        { id: 'fsd2', from: [2014, 1], to: [2028, 12], type: 'connect', months: 36, reward: rw(30000), title: '大沥进城', desc: '大沥的铝材厂和黄岐的大型住宅区离桂城很近。连接大沥、盐步与桂城。', anchors: [an('大沥', 'dl', 4), an('盐步', 'ys'), an('桂城', 'gc')] },
+        { id: 'fsd3', from: [2010, 1], to: [2022, 12], type: 'connect', months: 36, reward: rw(32000), title: '张槎与石湾', desc: '张槎的针织厂和石湾的陶瓷厂工人多住在老城。连接张槎、石湾与祖庙。', anchors: [an('张槎', 'zc'), an('石湾', 'sw'), an('祖庙', 'zm')] },
+        { id: 'fsd4', from: [2021, 1], to: [2033, 12], type: 'connect', months: 36, reward: rw(35000), title: '容桂家电城通勤', desc: '容桂的家电厂吸引大批工人。连接容桂、大良钟楼与顺德站。', anchors: [an('容桂', 'rg', 4), an('大良钟楼', 'dlzl'), an('顺德站', 'sdz')] },
       ],
       // 城市策略难题（可选挑战）
       scenarios: [
-        { id: 'fs-sc1', theme: '佛山：专业镇与多中心', title: '用有限预算串起三个中心', type: 'budgetConnect', from: [2004, 1], to: [2016, 12], months: 72, rewardMonths: rm(4), budgetX: 1.25,
+        { id: 'fs-sc1', theme: '佛山：专业镇与多中心', title: '用有限预算串起三个中心', type: 'budgetConnect', from: [2021, 1], to: [2033, 12], months: 72, rewardMonths: rm(4), budgetX: 1.25,
           anchors: [['祖庙', 3], ['千灯湖', 3], ['北滘公园', 4]],
           desc: '佛山没有单一的市中心，禅城、桂城和顺德的专业镇各有就业中心，中间还隔着几条水道。用有限预算把祖庙、千灯湖和北滘连进同一张网。',
           tips: ['先连人最多的两个中心，第三个用支线或换乘接上', '跨东平水道、潭洲水道时选最窄的江面', '各镇之间的空地可以考虑高架'] },
-        { id: 'fs-sc2', theme: '佛山：佛山新城', title: '把地铁修进新城', type: 'regionCov', from: [2008, 1], to: [2020, 12], months: 60, rewardMonths: rm(3),
+        { id: 'fs-sc2', theme: '佛山：佛山新城', title: '把地铁修进新城', type: 'regionCov', from: [2014, 1], to: [2026, 12], months: 60, rewardMonths: rm(3),
           regions: ['xincheng'], areaName: '佛山新城', target: 0.5,
           desc: '佛山新城从一片农田长成行政、商务和居住中心。让新城一半的人步行就能到地铁站。',
           tips: ['世纪莲和新城东一带人最密，先在这里设站', '一条南北向的线路能串起新城的大部分小区', '和禅城方向的线路换乘，比单独修长线便宜'] },
@@ -367,10 +367,13 @@
           e.corridors = (e.corridors || []).concat((f.corridors || []).map(function (c) { return { a: c.a, b: c.b, f: +Math.pow(c.f, w[i]).toFixed(3) }; }));
         });
       });
+      const goalYears = { 'fs-g1': [2010, 2014], 'fs-g2': [2014, 2018], 'fs-g3': [2018, 2021], 'fs-g4': [2021, 2026] };
       FS.eras.forEach(function (f, i) {
-        let k = 0; while (k + 1 < E.length && E[k + 1].from <= f.from) k++;
-        const to = i + 1 < FS.eras.length ? FS.eras[i + 1].from : null;
-        for (const gl of f.goals || []) E[k].goals = (E[k].goals || []).concat([Object.assign({}, gl, to ? { from: f.from, to: to } : { from: f.from })]);
+        for (const gl of f.goals || []) {
+          const [from, to] = goalYears[gl.id] || [f.from, FS.eras[i + 1]?.from];
+          let k = 0; while (k + 1 < E.length && E[k + 1].from <= from) k++;
+          E[k].goals = (E[k].goals || []).concat([Object.assign({}, gl, { from, to })]);
+        }
       });
       return E;
     })(),
