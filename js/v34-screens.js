@@ -146,7 +146,7 @@
         h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.3 / 引擎 v' + CFG.GAME_VERSION));
     // 右上角：公告、社区 B站视频入口与深浅主题切换。
     const news = h('button', { class: 'corner-btn' + (newsSeen() ? '' : ' dot'), 'data-tip': '更新公告', 'aria-label': '更新公告', onclick: function () { self.showNews(function () { self.showStart(); }); } }, ic('megaphone'));
-    const bili = h('a', { class: 'corner-btn', href: 'https://www.bilibili.com/video/BV1dnWU6xECS/', target: '_blank', rel: 'noopener noreferrer', 'data-tip': '社区版 B站视频', 'aria-label': '社区版 B站视频' }, ic('bilibili'));
+    const bili = h('a', { class: 'corner-btn', href: 'https://www.bilibili.com/video/BV1Y5UyzHE5f/', target: '_blank', rel: 'noopener noreferrer', 'data-tip': '社区版 B站视频', 'aria-label': '社区版 B站视频' }, ic('bilibili'));
     this.startTheme = h('button', { class: 'corner-btn', 'aria-label': '切换深浅模式', onclick: function () { self.toggleTheme(); } });
     const corner = h('div', { class: 'start-corner' }, news, bili, this.startTheme);
     this.openScreen(h('div', { class: 'start-root' }, wrap, corner), null, 'start' + (calm ? ' calm' : ''), tr || null);
