@@ -584,7 +584,7 @@
       const rt = C.routes[pos.r], fp = plan[pos.r];
       if (t.cars > rt.cars || !systemFit(g, t, rt)) { fp.blocked++; continue; }
       if (tooSlow(t, rt)) { fp.slow++; continue; }
-      fp.units[pos.d].push({ id: t.id, m: F.model(t.model), cars: t.cars, cap: F.capOf(t), ops: F.opsF(g, t) });
+      fp.units[pos.d].push({ id: t.id, m: F.model(t.model), cars: t.cars, cap: Math.round(F.capOf(t) * CM.Metro.bizCapK(t.cars, rt.bizCars)), ops: F.opsF(g, t) });
     }
     C.routes.forEach(function (rt, r) {
       const fp = plan[r], nd = rt.loop ? 2 : 1;
@@ -612,11 +612,11 @@
         if (!a) continue;
         for (const id of a.use) {
           const t = byId.get(id);
-          fp.avail[d]++; n++; cap += F.capOf(t); cars += t.cars; ops += F.opsF(g, t);
+          fp.avail[d]++; n++; cap += Math.round(F.capOf(t) * CM.Metro.bizCapK(t.cars, rt.bizCars)); cars += t.cars; ops += F.opsF(g, t);
         }
         if (a.buy) {
           const m = F.model(a.model);
-          fp.avail[d] += a.buy; n += a.buy; cap += a.buy * m.cap * a.cars; cars += a.buy * a.cars; ops += a.buy * m.ops;
+          fp.avail[d] += a.buy; n += a.buy; cap += Math.round(a.buy * m.cap * a.cars * CM.Metro.bizCapK(a.cars, rt.bizCars)); cars += a.buy * a.cars; ops += a.buy * m.ops;
         }
       }
       if (nd === 1) { fp.avail[1] = fp.avail[0]; fp.units[1] = fp.units[0]; }
@@ -984,6 +984,15 @@
     CM.ui.setLineLook(lid, { fareAdd: v > 0 ? v : undefined });
     g.refreshOperations();
     return { ok: true, value: v };
+  };
+  F.setLineBiz = function (g, lid, bizCars, bizMult) {
+    if (!g || !g.net || !g.net.lines[lid]) return { error: '线路不存在' };
+    if (g.jumping || g.pending) return { error: '正在结算，请稍候' };
+    const n = Math.max(0, Math.min(2, Math.round(bizCars || 0)));
+    const mult = Math.max(1, Math.min(3, +(bizMult || 2)));
+    CM.ui.setLineLook(lid, { bizCars: n > 0 ? n : undefined, bizMult: n > 0 ? mult : undefined });
+    g.refreshOperations();
+    return { ok: true, bizCars: n, bizMult: n > 0 ? mult : 0 };
   };
   const equipText = function (eq) {
     if (!eq) return '';
@@ -1596,6 +1605,7 @@
     el.appendChild(this.lineSpeedBlock(lid));
     el.appendChild(this.lineSignalBlock(lid));
     el.appendChild(this.lineFareBlock(lid));
+    el.appendChild(this.lineBizBlock(lid));
     if (!info.length) { el.appendChild(h('div', { class: 'note' }, '线路运营后在这里安排列车。')); return; }
     // 运行交路：全程站站停之外可以加开快车、区间车，各交路分别配车
     const kindOf = function (s) { return !s.svc ? '全程站站停' : (s.rt.stIds.length ? (s.skipped ? '停靠 ' + s.stops + ' 站 · 通过 ' + s.skipped + ' 站' : '区间 · ' + s.stops + ' 站') : ''); };
@@ -1754,7 +1764,8 @@
         h('li', null, '新线与延长按最低服务水平随线配车，费用计入建设；车辆段有闲置列车时先用闲置列车。'),
         h('li', null, '运行速度是全线最高速度：比不限速半径急的弯道只在弯道处限速（半径 300 m 约 67 km/h，1000 m 约 122 km/h），其他区段照常全速；转弯半径最小 100 m。高于 80 km/h 的线路要用足够快的车型，运营费用也更高；140、160 km/h 适合站距大的市域线。'),
         h('li', null, '运行交路与越行：快车跳过的车站不停车，节省时间但服务变少；区间车集中运力在客流大的一段。同轨各交路合计受本线信号上限（' + curSig.fMax + ' 列/时）约束；无越行线时快车易受慢车牵制、占用更多同轨间隔，在被跳过车站增设「双向越行线」可让快车超车，大幅减轻同轨排班惩罚。'),
-        h('li', null, '线路附加票价：可在「列车运营」页为快线或机场线单独加收附加费，立即生效；对时间敏感的长途乘客愿意付费买快，短途客流会自动分流去普通线路，附加费全额计入票款收入。')));
+        h('li', null, '线路附加票价：可在「列车运营」页为快线或机场线单独加收附加费，立即生效；对时间敏感的长途乘客愿意付费买快，短途客流会自动分流去普通线路，附加费全额计入票款收入。'),
+        h('li', null, '商务座 / 头等车厢：4 节及以上编组可编挂 1 节、6 节及以上可编挂 2 节商务座（立即生效）。单节商务座定员仅为普通车厢的 40%，会降低整列总运力并小幅增加运营费，但可向高意愿乘客额外收取 1–3 倍基础票价加价；长距离市域快线、机场线及拥挤走廊收益更明显。')));
     }, false, 'info'));
   };
   // 线路运行速度（v2.5 玩家反馈）：进入草案，确认后生效；改了速度的线路全线复核转弯半径，提速按全线长度计改造费
@@ -1828,6 +1839,59 @@
     }));
     return h('div', { class: 'fo-speed' }, h('div', { class: 'fo-speed-h' }, h('b', { class: 'grow' }, '快线附加票价'), ctl),
       h('div', { class: 'tiny muted' }, cur > 0 ? '当前每次乘车加收 +' + fmt(cur) + '（直接计入票款收入，短途乘客会自动避开转乘普线）' : '无附加费 · 适合为机场线或 120–160 km/h 市域快线单独加价回收高造价'));
+  };
+  // 商务座 / 头等车厢（Starry 2.4.1）：立即生效；4–5 节最多编挂 1 节，6 节及以上最多编挂 2 节
+  UI.prototype.lineBizBlock = function (lid) {
+    const g = this.g(), self = this, MM = CM.Metro, L = g && g.net && g.net.lines[lid];
+    if (!L || (L.rail === 'suburban' && !L.railOwned)) return h('span');
+    const info = F.lineInfo(g, lid) || [];
+    const refCars = info.length ? Math.max.apply(null, info.map(function (s) { return s.rt ? s.rt.cars : 6; })) : 6;
+    const maxBiz = MM.effBizCars(refCars, 2);
+    const curCars = Math.max(0, Math.min(2, Math.round(L.bizCars || 0)));
+    const curMult = Math.max(1, Math.min(3, +(L.bizMult || 2)));
+    const base = Math.max(0.1, (g.econ && g.econ.fare && g.econ.fare.flat) || (CFG.fareDefault && CFG.fareDefault.flat) || 2);
+    const fmt = function (v) { return CM.UI && CM.UI.fmtFare ? CM.UI.fmtFare(v).replace('/次', '') : String(v); };
+    const carOpts = [
+      { n: 0, lbl: '无', tip: '全列普通车厢，最大化运力' },
+      { n: 1, lbl: '1 节', tip: '编挂 1 节商务座/头等车厢（需 4 节及以上编组，单节定员为普通车厢 40%）' },
+      { n: 2, lbl: '2 节', tip: '编挂 2 节商务座车厢，类似深圳 11 号线 6+2 编组（需 6 节及以上编组）' },
+    ];
+    const carCtl = h('div', { class: 'seg-ctl sm' }, carOpts.map(function (x) {
+      const on = curCars === x.n, dis = x.n > maxBiz && !on;
+      return h('button', { class: on ? 'on' : '', disabled: dis ? true : null, 'data-tip': dis ? '当前线路站台仅支持 ' + refCars + ' 节编组，需扩建站台后才能编挂 ' + x.n + ' 节商务座' : x.tip, 'data-silent': '1', onclick: function () {
+        if (on || dis) return;
+        const r = F.setLineBiz(g, lid, x.n, curMult);
+        if (r && r.error) self.toast(r.error, 'bad');
+        else { sfx('toggle'); self.toast((L.name || '') + (x.n > 0 ? ' 已编挂 ' + x.n + ' 节商务座车厢' : ' 已取消商务座车厢'), 'info'); self.markUnsaved(); self.rerenderPage(); }
+      } }, x.lbl);
+    }));
+    const wrap = h('div', { class: 'fo-speed' }, h('div', { class: 'fo-speed-h' }, h('b', { class: 'grow' }, '商务座 / 头等车厢'), carCtl));
+    if (curCars > 0) {
+      const multOpts = [
+        { m: 1, lbl: '+100%（头等）' },
+        { m: 2, lbl: '+200%（商务）' },
+        { m: 3, lbl: '+300%（特等）' },
+      ];
+      const multCtl = h('div', { class: 'seg-ctl sm' }, multOpts.map(function (x) {
+        const on = Math.abs(curMult - x.m) < 0.05;
+        return h('button', { class: on ? 'on' : '', 'data-tip': '商务座乘客每次额外加收 ' + fmt(base * x.m) + '（加价越高单人收益越高，但购票比例下降）', 'data-silent': '1', onclick: function () {
+          if (on) return;
+          const r = F.setLineBiz(g, lid, curCars, x.m);
+          if (r && r.error) self.toast(r.error, 'bad');
+          else { sfx('toggle'); self.toast((L.name || '') + ' 商务座加价已设为 +' + Math.round(x.m * 100) + '%', 'info'); self.markUnsaved(); self.rerenderPage(); }
+        } }, x.lbl);
+      }));
+      wrap.appendChild(h('div', { class: 'fo-speed-h', style: 'margin-top:6px' }, h('span', { class: 'tiny muted grow' }, '商务座加价'), multCtl));
+      const effB = MM.effBizCars(refCars, curCars);
+      const capLoss = Math.round((1 - MM.bizCapK(refCars, curCars)) * 100);
+      const opsAdd = Math.round((MM.bizOpsK(refCars, curCars) - 1) * 100);
+      wrap.appendChild(h('div', { class: 'tiny muted' }, effB > 0
+        ? '当前按 ' + refCars + ' 节编挂 ' + effB + ' 节商务座 · 总运力 −' + capLoss + '% · 运营费 +' + opsAdd + '% · 按实际车程票价加收 +' + Math.round(curMult * 100) + '%（额外吸引部分驾车客流并缓解拥挤不满，机场线与市域快线净增收显著）'
+        : '当前站台编组不足 4 节，商务座暂未生效，扩建站台至 4 节及以上后自动启用'));
+    } else {
+      wrap.appendChild(h('div', { class: 'tiny muted' }, '未编挂 · 适合在机场线、市域快线或跨城线上编挂 1–2 节商务座增收（会适度减少总运力）'));
+    }
+    return wrap;
   };
   UI.prototype.showSmartServicesModal = function () {
     const g = this.g(), self = this; if (!g) return;

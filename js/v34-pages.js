@@ -382,7 +382,7 @@
         h('div', { class: 'grow' }, h('b', null, l + ' · ' + L.name), h('small', null, L.desc),
           h('small', null, '每月收入约 ' + U.fmtMoney(inc) + '，成本约 ' + U.fmtMoney(I.cost(l))),
           h('small', { class: net < 0 ? 'bad' : '' }, net < 0 ? '按目前客流每月亏损约 ' + U.fmtMoney(-net) : '每月净收益约 ' + U.fmtMoney(net) + (on ? '' : ' · 投入 ' + U.fmtMoney(cost) + (isFinite(pay) ? ' · 约 ' + U.fmtNum(pay, pay < 10 ? 1 : 0) + ' 年回本' : ' · 难以回本')))),
-        on ? h('span', { class: 'tag good' }, l === lv ? '经营中' : '已含') : h('button', { class: 'btn sm' + (l === lv + 1 ? ' primary' : ''), disabled: l !== lv + 1 ? true : null, onclick: function () {
+        on ? h('span', { class: 'tag good' }, l === lv ? '经营中' : '已含') : h('button', { class: 'btn sm' + (l === lv + 1 ? ' primary' : ''), onclick: function () {
           const error = payTod(self, {level:l, cost, items:[{id}]}, '车站商业开发：' + s.name + ' → ' + L.name);
           if (error) { self.toast(error, 'bad'); return; }
           patchDisplay(g, 'stations', id, { tod: l });
@@ -390,9 +390,9 @@
           self.refreshStationLayers();
           g.logEvent({ tag: '经营', title: '车站商业开发：' + s.name, desc: L.name + (cost > 0 ? '，投入 ' + U.fmtMoney(cost) : '') + '，预计每月收入约 ' + U.fmtMoney(inc) + '、净收益约 ' + U.fmtMoney(net) });
           if (CM.Sound) CM.Sound.play('develop');
-          self.toast(s.name + ' 开始' + L.name + '：每月净收益约 ' + U.fmtMoney(net), net < 0 ? 'warn' : 'good');
+          self.toast(s.name + ' 已立即开发「' + L.name + '」：每月净收益约 ' + U.fmtMoney(net), net < 0 ? 'warn' : 'good');
           self.markUnsaved(); self.scheduleAutosave(); if (after) after();
-        } }, '加入草案')));
+        } }, '立即开发')));
     });
     b.appendChild(list);
     // 地铁带动发展（v2.3）：开发等级同时提高车站对周边新增人口与岗位的吸引
@@ -2459,7 +2459,7 @@
     group('财政收入', [['政府拨款', '+ ' + M(c.grant)], !free && c.opsSub > CM.Economy.MONEY_EPS ? ['其中运营补贴', M(c.opsSub)] : null, ['票款', '+ ' + M(c.fare)], ['车站商业（广告与租金）', '+ ' + M(c.commerce)], c.ppp || g.corp ? ['政府合同（补助、付费与退还保证金）', '+ ' + M(c.ppp)] : null, ['任务奖励', '+ ' + M(c.reward)], c.fleetSale ? ['出售列车（残值）', '+ ' + M(c.fleetSale)] : null], 'in');
     if (!free) group('融资到账（不计入收入）', [['债券募集 → 建设专项资金', '+ ' + M(c.bond)]], 'fin');
     group('建设支出', [['建设与拆迁', '− ' + M(buildOf(c))], !free ? ['其中由专项资金支付', M(c.capexUse)] : null], 'out');
-    group('运营成本', [['列车运行与车站', '− ' + M(c.ops)], c.todCost ? ['车站商业运营与维护', '− ' + M(c.todCost)] : null], 'out');
+    group('运营成本', [['列车运行与车站', '− ' + M(c.ops-(c.security||0))], c.security ? ['安检设备与人员','− '+M(c.security)] : null, c.todCost ? ['车站商业运营与维护', '− ' + M(c.todCost)] : null], 'out');
     if (!free && (c.pppOut || g.corp)) group('合同支出', [['保证金、地价、超额分成与违约金', '− ' + M(c.pppOut)]], 'out');
     if (!free) group('偿债', [['利息', '− ' + M(c.interest)], ['本金偿还', '− ' + M(c.principal)], ['逾期费用', '− ' + M(c.penalty)]], 'debt');
     box.appendChild(h('div', { class: 'note', style: { marginTop: '6px' } }, '每日运营成本约 ' + U.fmtMoney(E.dailyOps(g.model.daily, g.compiled, g.clock.y)) + '（列车运行 + ' + g.compiled.stations.length + ' 座车站），票款与运营成本逐日结算；利息与本金在每月初拨款之后支付。'));

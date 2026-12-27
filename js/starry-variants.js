@@ -2,13 +2,73 @@
 // Starry 社区版同城多年代剧本：复用 v3.4 高精度底图（通过 geoKey 共享按需加载），补齐经典版 28 项完整剧本。
 (function (CM) {
   const list = CM.MAP_LIST || [];
+  function interpCurve(curve, x) {
+    if (!Array.isArray(curve) || !curve.length) return 0;
+    if (x <= curve[0][0]) return curve[0][1];
+    for (let i = 1; i < curve.length; i++) {
+      if (x <= curve[i][0]) {
+        const a = curve[i - 1], b = curve[i], t = (x - a[0]) / Math.max(1e-6, b[0] - a[0]);
+        return a[1] + (b[1] - a[1]) * t;
+      }
+    }
+    return curve[curve.length - 1][1];
+  }
+  // 社区多年代剧本历史开局 GDP（单位同各城 macro.gdp0）与新加坡 1985 初始资金校准
+  const VARIANT_GDP0 = {
+    sg1985: 3890000,   // 1985 新加坡 GDP 约 389 亿新元（1980 为 259 亿）
+    cd2010: 46000000,  // 2010 成都地图范围 GDP 约 4600 亿元
+    ny1990: 38700000,  // 1990 纽约都会区 GDP 约 3870 亿美元
+    tj2004: 29300000,  // 2004 天津 GDP 约 2930 亿元
+    cq2004: 13500000,  // 2004 重庆主城 GDP 约 1350 亿元
+    qd2010: 38000000,  // 2010 青岛地图范围 GDP 约 3800 亿元
+  };
+  const VARIANT_FUNDS = {
+    sg1985: 170000,    // 1985 新加坡初始资金 17 亿新元（1980 为 12 亿）
+  };
   function cloneVariant(baseId, newId, year, scenario, sub, introText, taglineText) {
     const base = list.find(function (m) { return m.id === baseId; });
     if (!base || list.some(function (m) { return m.id === newId; })) return;
     const geo = Object.assign({}, base.geo, { geoKey: base.geo.geoKey || baseId });
     CM.GEOS[newId] = geo;
+    const baseY = base.cfg.START.y;
     const cfg = Object.assign({}, base.cfg, { START: Object.assign({}, base.cfg.START, { y: year, m: 1, d: 1 }) });
-    const facts = (base.facts || []).map(function (row) { return row[0] === '起始' ? ['起始', year + ' 年'] : row; });
+    // 按目标开局年份重算人口与开局 GDP / 初始资金，避免多年代剧本与原版共用起算年份的人口和经济体量
+    const gr = base.cfg.growth;
+    const popAt = function (y) { return gr && gr.popCurve ? interpCurve(gr.popCurve, y) : 0; };
+    const jobsAt = function (y) { return popAt(y) * (gr && gr.jobsRatio ? interpCurve(gr.jobsRatio, y) : 0.5); };
+    const popNow = popAt(year);
+    if (base.cfg.macro && base.cfg.macro !== 'auto' && base.cfg.macro.gdp0 && year > baseY) {
+      const m0 = base.cfg.macro;
+      let targetGdp = VARIANT_GDP0[newId];
+      if (!targetGdp) {
+        let prodF = 1, inflF = 1;
+        for (let y = baseY; y < year; y++) {
+          prodF *= 1 + (Array.isArray(m0.prod) ? interpCurve(m0.prod, y) : 0.03);
+          inflF *= 1 + (Array.isArray(m0.infl) ? interpCurve(m0.infl, y) : (m0.longRun && m0.longRun.infl || 0.025));
+        }
+        const j0 = jobsAt(baseY), j1 = jobsAt(year), jRatio = j0 > 0 && j1 > 0 ? j1 / j0 : 1;
+        const rawGdp = m0.gdp0 * jRatio * prodF * inflF;
+        const mag = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, rawGdp))) - 2));
+        targetGdp = Math.round(rawGdp / mag) * mag;
+      }
+      cfg.macro = Object.assign({}, m0, { gdp0: targetGdp });
+    }
+    if (base.cfg.economy && year > baseY) {
+      if (VARIANT_FUNDS[newId]) {
+        cfg.economy = Object.assign({}, base.cfg.economy, { startFunds: VARIANT_FUNDS[newId] });
+      } else if (base.cfg.economy.grantBase) {
+        const g0 = interpCurve(base.cfg.economy.grantBase, baseY), g1 = interpCurve(base.cfg.economy.grantBase, year);
+        if (g0 > 0 && g1 > g0) {
+          const sf = Math.round((base.cfg.economy.startFunds * (g1 / g0)) / 5000) * 5000;
+          cfg.economy = Object.assign({}, base.cfg.economy, { startFunds: sf });
+        }
+      }
+    }
+    const facts = (base.facts || []).map(function (row) {
+      if (row[0] === '起始') return ['起始', year + ' 年'];
+      if (row[0] === '人口' && popNow > 0) return ['人口', '约 ' + Math.round(popNow / 1e4) + ' 万'];
+      return row;
+    });
     list.push(Object.assign({}, base, {
       id: newId,
       scenario: scenario,

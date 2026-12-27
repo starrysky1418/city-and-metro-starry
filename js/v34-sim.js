@@ -1538,6 +1538,7 @@
   Model.prototype.params = function () {
     const c = CFG.choice, y = this.year;
     return {
+      security: CM.StationPolicy?.security(this.city?.stationPolicy),
       vot: U.interp(c.vot, y), cpk: U.interp(c.carCostPerKm, y), park: U.interp(c.parking, y), occ: U.interp(c.occupancy, y),
       theta: c.theta, walkW: c.walkW, waitW: c.waitW, tpen: c.transferPen, xpen: c.xferBase != null ? c.xferBase : c.transferPen, opn: c.outTransferPen, carAccess: c.carAccess,
     };
@@ -2810,6 +2811,7 @@
     return true;
   }
   Model.prototype.initMetroPer = function (P, net, p, old, oldNet, reuseFlows = sameFlowGraph(net,oldNet)) {
+    P.securityQueue=null;
     const N = net ? net.N : 0, R = net ? net.R : 0, nE = net ? net.nE : 0;
     // freqDir：两个方向各自的发车频率（v2.5 车队，环线两个方向可以不同；其余线路两个方向相同）；needDir：不受车数限制时按客流与最低服务水平所需的频率
     P.freq = new Float32Array(R); P.freqDir = new Float32Array(2 * R); P.needDir = new Float32Array(2 * R); P.crowd = new Float32Array(nE).fill(1); P.load = new Float32Array(nE);
@@ -3017,6 +3019,14 @@
       } else if (ty === 4 || ty === 6) {   // 站内换乘与换乘通道（v3.7）
         if (Model.boardFreq(P, net, r) > 0) { c = prm.walkW * net.eT0[e] + wW * q; t = net.eT0[e] + q; }
         else c = INF;
+      }
+      // Only the first street-to-platform edge. Transfers use a negative leg or start on a platform.
+      if (prm.security && (ty===0 || ty===4) && net.eFrom[e]<N && net.eLeg[e]>=0 && c<INF) {
+        const i=net.eFrom[e];
+        if(CM.StationPolicy.applies(prm.security,net.C,i)){
+          const extra=prm.security.sec/60+(P.securityQueue?.[i]||0);
+          c+=wW*extra; t+=extra;
+        }
       }
       if (net.shareCost && net.shareCost[e] && c < INF) c += net.shareCost[e] * prm.xpen;
       cost[e] = c; tAct[e] = t;
@@ -3474,6 +3484,9 @@
           else if (ty === 6) { const L = CL[eAux[e]]; if (L) { alight[L.a === eSt[e] ? L.b : L.a] += v; lFlow[eAux[e]] += v; } }   // 换乘通道：在另一端下车
         }
         // 排队延误（v3.7）：进出站闸机（站厅规模）、站内换乘、站台上下车与换乘通道分别对照能力；平滑一半，避免逐轮来回跳
+        const check=CM.StationPolicy?.security(this.city?.stationPolicy);
+        if(check&&P.securityQueue?.length!==N)P.securityQueue=new Float32Array(N);
+        if(!check)P.securityQueue=null;
         const mc = CFG.metro, capG = net.C.capG, capX = net.C.capX, capP = net.C.capP, QM = Model.queueMin, QB = 0.5;
         for (let s = 0; s < N; s++) {
           P.stIn[s] = (P.stIn[s] * (1 - lam) + stIn[s] * lam) * total;
@@ -3482,6 +3495,11 @@
           P.stXfer[s] = Math.max(0, stBoard[s] - P.stIn[s] - walkIn[s]);
           P.stPlat[s] = stBoard[s] + alight[s];
           const cg = capG ? capG[s] : mc.stationCap[net.C.stations[s].size], cx = capX ? capX[s] : cg, cp = capP ? capP[s] : cg;
+          if(check){
+            const loadIn=P.stIn[s]/Math.max(1,cg);
+            const penalty=CM.StationPolicy.applies(check,net.C,s)?Math.max(0,QM(loadIn/(1-check.loss))-QM(loadIn)):0;
+            P.securityQueue[s]=P.securityQueue[s]*(1-QB)+QB*penalty;
+          }
           P.dG[s] = P.dG[s] * (1 - QB) + QM(net.C.stationFlow?.[s] ? CM.StationFlow.accessRatio(net.C.stationFlow[s],P.stIn[s],P.stOut[s],P,p,this,net) : (P.stIn[s] + P.stOut[s]) / cg) * QB;
           P.dX[s] = P.dX[s] * (1 - QB) + QM(P.stXfer[s] / cx) * QB;
           P.dP[s] = P.dP[s] * (1 - QB) + QM(P.stPlat[s] / cp) * QB;
@@ -3968,13 +3986,47 @@
       if (net && net.R) {
         for (let r = 0; r < net.R; r++) {
           const rt = net.C.routes[r], fp = plan && plan[r];
-          if (suburban || rt.fareAdd > 0) {
+          if (suburban || rt.fareAdd > 0 || rt.bizCars > 0) {
             let boards = 0;
             for (const edge of net.boardEdge[r]) boards += P.load[edge] * h;
             if (rt.fareAdd > 0 && boards > 0) {
               const rev = boards * rt.fareAdd;
               D.fare = (D.fare || 0) + rev;
               D.surchargeRev = (D.surchargeRev || 0) + rev;
+            }
+            if (rt.bizCars > 0 && boards > 0 && CM.Metro && CM.Metro.bizSeatShare) {
+              const cars = fp ? fp.cars : rt.cars;
+              const seatShare = CM.Metro.bizSeatShare(cars, rt.bizCars);
+              if (seatShare > 0) {
+                let maxL = 0, rtPkm = 0;
+                const edges = net.rideEdge[r];
+                for (let q = 0; q < edges.length; q++) {
+                  const e = edges[q];
+                  if (P.load[e] > maxL) maxL = P.load[e];
+                  rtPkm += P.load[e] * net.eKm[e] * h;
+                }
+                const capH = (P.freq[r] || 0) * (fp ? fp.cap : rt.cap);
+                const loadRatio = capH > 0 ? maxL / capH : 0;
+                const crowdBoost = 0.75 + 0.70 * Math.min(1.3, Math.max(0, loadRatio));
+                const lenBoost = 0.85 + 0.55 * Math.min(1.2, (rt.lenM || 0) / 25000) + (rt.kmh >= 120 ? 0.30 : rt.kmh >= 100 ? 0.15 : 0);
+                const mult = rt.bizMult || 2;
+                const priceK = 1 / (1 + 0.22 * Math.max(0.5, mult - 1));
+                const periodK = p === 3 ? 0.60 : (p === 1 ? 0.90 : 1.0);
+                const bizShare = Math.min(seatShare * 1.15, seatShare * crowdBoost * lenBoost * priceK * periodK);
+                // 商务座额外吸引部分原本开车的商务/高净值客流（快线与长距离走廊吸引力更强）
+                const induceShare = Math.min(seatShare * 0.35, seatShare * 0.20 * (rt.kmh >= 120 ? 1.45 : rt.kmh >= 100 ? 1.25 : 1.0) * priceK * periodK);
+                const upgradeRiders = boards * bizShare;
+                const inducedRiders = boards * induceShare;
+                // 商务座加价按本线实际平均车程票价（含里程计价与快线附加）计算，长距离快线/机场线收益显著高于短途普线
+                const avgKm = Math.max(2, Math.min((rt.lenM || 4000) / 1000 * 0.52, 28));
+                const tripFare = Math.max(0.5, (this.fare ? Model.fareAt(this.fare, avgKm) : 2) || 2) + (rt.fareAdd || 0);
+                const bizRev = upgradeRiders * tripFare * mult + inducedRiders * tripFare * (1 + mult);
+                D.fare = (D.fare || 0) + bizRev;
+                D.bizRev = (D.bizRev || 0) + bizRev;
+                D.bizRiders = (D.bizRiders || 0) + upgradeRiders + inducedRiders;
+                // 商务座提供有座舒适体验，抵消部分拥挤扣分（降低全网拥挤人公里）
+                if (rtPkm > 0 && D.crowdPkm > 0) D.crowdPkm = Math.max(0, D.crowdPkm - rtPkm * Math.min(0.25, bizShare * 1.2));
+              }
             }
             if (suburban) {
               totalBoards += boards;

@@ -13,7 +13,6 @@
     this.lineChoice = 'new';
     this.newLineColor = null; this.newLineSpeed = null; this.newLineSys = null;   // newLineSys：新线路的制式（v3.6，CFG.systems）
     this.curveMode = CM.Settings.get('curveMode') === 'pass' ? 'pass' : 'smooth';   // 绘线线形（v2.1）
-    this.autoOffset = CM.Settings.get('autoPlatOffset') !== false;   // 绘线经过换乘站时是否自动偏移站台避开 S 弯
     this.coTrackMode = false;   // 同两站已有其他线路轨道时：false=默认修建独立新轨道，true=共线运营（0 成本沿用既有轨道）
     this.chain = null; this.bends = []; this.pointMode = '';
     this.cursor = null; this.hover = null; this.hint = null; this.meas = { pts: [], done: false };
@@ -883,8 +882,7 @@
       const angle = s.ax != null && !s.axAuto ? s.ax : Math.atan2(q[1] - p[1], q[0] - p[0]);
       transferPreview(lines, net, s, this.lineChoice, Ls, ty, angle, platformDirs(net, s));
     }
-    if (pv.autoOff) lines.push('经过「' + A.name + '」时本线站台将自动偏移约 ' + Math.round(pv.autoOff.distM) + ' m（底部可切「锁站心」或按住 Alt）');
-    else if (pv.autoOffLocked) lines.push('经过「' + A.name + '」已锁定站心（正下方/十字，原拟偏移约 ' + Math.round(pv.autoOffLocked.distM) + ' m）');
+    if (pv.autoOff) lines.push('经过「' + A.name + '」时本线站台将自动偏移约 ' + Math.round(pv.autoOff.distM) + ' m（建成后可在车站设计器中微调）');
     if (geo.hillM > 1 && ty !== 'underground') { lines.push('经过山地风景区：仅可地下穿越'); bad = true; }
     if (!pv.host && (geo.herM > 1 || geo.guardM > 1)) { if (ty !== 'underground') { lines.push((geo.herHit && geo.herHit[3] === 2 ? '经过「' : '经过历史城区「') + (geo.herHit ? geo.herHit[2] : '') + '」：只能走地下'); bad = true; } else lines.push((geo.herHit && geo.herHit[3] === 2 ? '穿过「' : '穿过历史城区「') + (geo.herHit ? geo.herHit[2] : '') + '」' + U.fmtKm((geo.herM || 0) + (geo.guardM || 0)) + '：隧道要避开古建基础，造价已提高'); }
     if (envT + envS > 0) lines.push(this.envNote(envT ? geo.hillM : 0, envT + envS, envS > 0));
@@ -924,15 +922,10 @@
     // 已建车站接新区段时站台方向保持不变，预览与确认后的线形一致（见 lineClick）。在副本上设定，不改草案
     if (!host) for (const sid of [this.chain, stId]) if (sid && net.stations[sid]) { stations[sid] = Object.assign({}, net.stations[sid]); M.lockPlatform(proxy, g.net, sid, lid); }
     const nextCtrl = this.bends.length ? this.bends[0] : end;
-    const candOff = !host && !M.isShared(A, lid) && !M.isStacked(A, lid) ? this.calcAutoOffset(net, g.net, this.chain, lid, nextCtrl) : null;
-    const allowOff = this.autoOffset !== this.keys.has('Alt');
-    const autoOff = allowOff ? candOff : null, autoOffLocked = !allowOff ? candOff : null;
+    const autoOff = !host && !M.isShared(A, lid) && !M.isStacked(A, lid) ? this.calcAutoOffset(net, g.net, this.chain, lid, nextCtrl) : null;
     if (autoOff && stations[this.chain]) {
       stations[this.chain].po = Object.assign({}, stations[this.chain].po || {});
       M.setPlatOffset(stations[this.chain], lid, autoOff.dx, autoOff.dy);
-    } else if (autoOffLocked && stations[this.chain] && stations[this.chain].po && stations[this.chain].po[lid]) {
-      stations[this.chain].po = Object.assign({}, stations[this.chain].po);
-      delete stations[this.chain].po[lid];
     }
     const hp = host ? (host.pts || []).map(function (p) { return [p[0], p[1]]; }) : null;
     const seg = { id: '__tmp', line: lid, a: this.chain, b: '__end', pts: host ? (host.a === this.chain ? hp : hp.reverse()) : this.bends, type: host ? host.type : this.buildType, curve: host ? host.curve : (this.curveMode === 'smooth' ? 'arc' : undefined) };
@@ -952,7 +945,7 @@
       best = Math.min(best, 180 - Math.acos(U.clamp(dx * ox + dy * oy, -1, 1)) * 180 / Math.PI); any = true;
     }
     if (any) turn = best;
-    return { geo: geo, turn: turn, host: host, autoOff: autoOff, autoOffLocked: autoOffLocked };
+    return { geo: geo, turn: turn, host: host, autoOff: autoOff };
   };
 
   // 换乘通道：先后选择两座车站，符合距离限制的通道进入草案
@@ -1264,7 +1257,6 @@
     const segNew = net.segments[segId]; if (mine.length !== 2 || !segNew) return;
     const segOld = mine[0] === segNew ? mine[1] : mine[0];
     if (S.po && S.po[lid]) { delete S.po[lid]; if (!Object.keys(S.po).length) delete S.po; }   // 先按车站点取两侧控制点
-    if (this.autoOffset === this.keys.has('Alt')) return;   // 锁定站心（或按住 Alt 反转）时不自动偏移
     const p = M.adjCtrl(net, segOld, sid), q = M.adjCtrl(net, segNew, sid), vx = q[0] - p[0], vy = q[1] - p[1], L2 = vx * vx + vy * vy; if (L2 < 1e-6) return;
     const tt = ((S.x - p[0]) * vx + (S.y - p[1]) * vy) / L2; if (tt < 0.1 || tt > 0.9) return;
     const ox = p[0] + vx * tt - S.x, oy = p[1] + vy * tt - S.y;

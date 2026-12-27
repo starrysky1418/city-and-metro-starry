@@ -6613,7 +6613,7 @@
     for (const p of Renderer.platformsOf(net, s, Array.from(C.stationLines[i] || []))) {
       const L = p.lid && net.lines[p.lid];
       const tier = CM.Metro.platformTier(C.tiers, s, p.lid);
-      const screen = !!s.design && [p.lid,p.mate].some(lid=>{
+      const screen = !s.design ? !!s.equipment?.d : [p.lid,p.mate].some(lid=>{
         const platform=CM.StationDesign.platform(s,lid);
         return platform && CM.StationFlow?.hasScreen?.(net,s.design,platform);
       });

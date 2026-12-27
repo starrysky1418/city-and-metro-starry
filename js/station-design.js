@@ -245,17 +245,30 @@
     plan.facilities=[];plan.exits=[];
     const k=sizes.indexOf(plan.size);
     const gate={x:0,y:0,angle:a.angle};
-    const gates=[2,4,8,16][k];
+    const kit=st?.equipment&&!st.design&&CM.StationPolicy?CM.StationPolicy.stats({...st,size:plan.size}):null;
+    const gates=kit?.gates||[2,4,8,16][k];
     addFacility(plan,'gate',plan.hall,pos(gate,-19,k===3?5:8),gates/2);
     addFacility(plan,'gate',plan.hall,pos(gate,19,k===3?-5:-8),gates/2);
     // 大型枢纽先给每座实体站台预留双向通路，再按余量轮流补电梯和扶梯。
     const access={...plan,facilities:[]},groups=[];
     for(const q of plan.platforms)if(q.floor!==plan.hall&&!plan.transfers.some(t=>t.kind==='shared'&&t.b===q.lid)){
       access.facilities=[];addStairs(access,q,net);
-      groups.push(...access.facilities);
+      if(kit){
+        for(const f of access.facilities){
+          if(f.kind==='lift'&&!st.equipment.l)continue;
+          if(f.kind==='escalator'&&!st.equipment.v)f.kind='stairs';
+          if(f.kind==='escalator'&&st.equipment.v===2)f.count=Math.min(8,2*f.count);
+          groups.push(f);
+        }
+      }else groups.push(...access.facilities);
     }
     if(groups.length>29)groups.sort((a,b)=>['stairs','lift','escalator'].indexOf(a.kind)-['stairs','lift','escalator'].indexOf(b.kind));
-    plan.facilities.push(...groups.slice(0,29));
+    plan.facilities.push(...groups.slice(0,32-plan.facilities.length));
+    if(kit&&st.equipment.d)for(const q of plan.platforms){
+      const side=D.deck(net,plan,q).edges[0];
+      if(side!=null)addFacility(plan,'screen',q.floor,pos(q,0,side));
+    }
+    if(st?.tod&&!st.design)for(let j=0;j<Math.min(3,st.tod);j++)addFacility(plan,'shop',plan.hall,pos(gate,(j-1)*11,14));
     ensureAccess(plan);
     const n=[2,2,4,6][k],span={S:52,M:70,L:90}[a.pl];
     for(let i=0;i<n;i++){
@@ -865,6 +878,15 @@
   }
   function increase(st,old){
     const baseline=parts(old);let k=0;
+    if(old&&!old.design&&CM.StationPolicy){
+      const a=CM.StationPolicy.stats(old);
+      const credits={gate:a.gates,stairs:a.stairs,escalator:a.escalators,lift:old.equipment?.l??1,screen:+!!old.equipment?.d,shop:old.tod||0};
+      for(const f of st.design?.facilities||[]){
+        if(!credits[f.kind])continue;
+        const n=Math.min(credits[f.kind],f.count),key=f.kind+':'+f.floor;
+        baseline.set(key,(baseline.get(key)||0)+n*rates[f.kind]);credits[f.kind]-=n;
+      }
+    }
     for(const [key,v] of parts(st))k+=Math.max(0,v-(baseline.get(key)||0));
     return k;
   }

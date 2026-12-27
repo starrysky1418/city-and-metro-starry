@@ -1436,8 +1436,26 @@
   M.fullSpeedRadius = function (L) { const SY = M.sysOf(L), v = M.lineKmh(L) / 3.6 * (SY && SY.vmaxK || 1); return Math.round(v * v / CFG.metro.latAccel); };
   M.warnRadius = M.fullSpeedRadius;
   M.curveKmh = function (Rm) { return Math.round(Math.max(8, Math.sqrt(CFG.metro.latAccel * Rm)) * 3.6); };
+  // 商务座 / 头等车厢（Starry 2.4.1）：单节商务座定员为普通车厢的 40%，可编挂 1–2 节（4–5 节最多 1 节，6 节及以上最多 2 节）
+  M.BIZ_CAP_RATIO = 0.4;
+  M.effBizCars = function (cars, bizCars) {
+    const n = Math.max(0, Math.min(2, Math.round(bizCars || 0))), c = Math.max(1, Math.round(cars || 0));
+    return Math.min(n, Math.max(0, Math.floor((c - 2) / 2)));
+  };
+  M.bizCapK = function (cars, bizCars) {
+    const c = Math.max(1, cars || 1), b = M.effBizCars(c, bizCars);
+    return b > 0 ? (c - b + b * M.BIZ_CAP_RATIO) / c : 1;
+  };
+  M.bizOpsK = function (cars, bizCars) {
+    const c = Math.max(1, cars || 1), b = M.effBizCars(c, bizCars);
+    return b > 0 ? 1 + 0.10 * b / c : 1;
+  };
+  M.bizSeatShare = function (cars, bizCars) {
+    const c = Math.max(1, cars || 1), b = M.effBizCars(c, bizCars);
+    return b > 0 ? (b * M.BIZ_CAP_RATIO) / (c - b + b * M.BIZ_CAP_RATIO) : 0;
+  };
   // 拆开线路时新线路沿用原线路的运行速度
-  const keepSpeed = function (net, from, to) { const A = net.lines[from], B = net.lines[to]; if (A && B && A.speed) B.speed = A.speed; if (A && B && A.sys) B.sys = A.sys; if (A && B && A.signal) B.signal = A.signal; if (A && B && A.fareAdd) B.fareAdd = A.fareAdd; };   // 制式、信号与附加票价同样沿用
+  const keepSpeed = function (net, from, to) { const A = net.lines[from], B = net.lines[to]; if (A && B && A.speed) B.speed = A.speed; if (A && B && A.sys) B.sys = A.sys; if (A && B && A.signal) B.signal = A.signal; if (A && B && A.fareAdd) B.fareAdd = A.fareAdd; if (A && B && A.bizCars) { B.bizCars = A.bizCars; if (A.bizMult) B.bizMult = A.bizMult; } };   // 制式、信号、附加票价与商务座同样沿用
   // ---------------- 运行交路（v2.5 玩家反馈：快慢车、区间车） ----------------
   // 每条线路默认有按顺序停靠所有站的全程交路（不存入 svcs，也不能删除）；line.svcs 记录玩家加开的交路：
   // { id, name, from, to, via, skip }：from / to 为区间端点（缺省为线路端点），via 为支线方向上的一站，skip 为不停靠的车站。
@@ -2024,7 +2042,7 @@
       ...(passages.length?{passages}:{}),
       id: 0, lineId: B.lineId, line: line, color: line.color, label: M.svcLabel(line, sv), loop: loop, branch: false, main: false, svc: sv.id, baseId: B.id, skipped: (loop ? B.stIds.length : plan.ib - plan.ia + 1) - n,
       baseStops: stops.slice(), lvPen: stops.map(function (i) { return B.lvPen[i]; }), stIds: stIds, stIdx: stIdx, segRefs: legSeg, legSegs: legSegs, pts: pts, hs: hs, cum: cum, stopDist: stopDist, stopPt: stopPt, legLenM: legLenM, legSec: legSec, legV: B.legV, dw: dw,
-      cars: minCars, cap: minCars * CC, runSec: runSec, cycleSec: loop ? runSec + dwAll : 2 * runSec + 2 * dwIn + 2 * mc.turnaround, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh: B.kmh, opsK: B.opsK, fMax: B.fMax, signal: B.signal || 'std', fareAdd: B.fareAdd || 0, dwell: DW, sys: B.sys || null,
+      cars: minCars, cap: Math.round(minCars * CC * M.bizCapK(minCars, B.bizCars)), runSec: runSec, cycleSec: loop ? runSec + dwAll : 2 * runSec + 2 * dwIn + 2 * mc.turnaround, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh: B.kmh, opsK: B.opsK, fMax: B.fMax, signal: B.signal || 'std', fareAdd: B.fareAdd || 0, bizCars: B.bizCars || 0, bizMult: B.bizMult || 0, dwell: DW, sys: B.sys || null,
     });
   };
   M.following = function (C, route, localFreq, proposedStation) {
@@ -2165,10 +2183,11 @@
         // 不在主站台层停靠的车站（天地换乘的另一层站台）：进出站与换乘多走一段垂直通道
         const lvPen = rt.st.map(function (sid) { const st = net.stations[sid]; return M.platType(st, lid) !== st.type ? 1 : 0; });
         const sig = M.signalGrade(line), fareAdd = Math.max(0, +(line.fareAdd || 0));
+        const bizCars = Math.max(0, Math.min(2, Math.round(line.bizCars || 0))), bizMult = bizCars > 0 ? Math.max(1, Math.min(3, +(line.bizMult || 2))) : 0;
         const route = {
           id: C.routes.length, lineId: lid, line: line, color: line.color, label: label, loop: rt.loop, branch: tp.topo === 'branch', main: tp.main != null && rt.st[rt.st.length - 1] === tp.main, lvPen: lvPen,
           stIds: rt.st, stIdx: stIdx, segRefs: legSeg, legSegs: legSegs, pts: pts, hs: hs, cum: cum, stopDist: stopDist, stopPt: stopPt, legLenM: legLenM, legSec: legSec, legV: legV, dw: dw,
-          cars: minCars, cap: minCars * CC, runSec: runSec, cycleSec: cycleSec, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh: grade.kmh, opsK: +(grade.ops * sig.opsK).toFixed(4), fMax: sig.fMax, signal: sig.id, fareAdd: fareAdd, dwell: DW, sys: SY ? SY.id : null,
+          cars: minCars, cap: Math.round(minCars * CC * M.bizCapK(minCars, bizCars)), runSec: runSec, cycleSec: cycleSec, lenM: cum[cum.length - 1] * CFG.CELL_M, kmh: grade.kmh, opsK: +(grade.ops * sig.opsK * M.bizOpsK(minCars, bizCars)).toFixed(4), fMax: sig.fMax, signal: sig.id, fareAdd: fareAdd, bizCars: bizCars, bizMult: bizMult, dwell: DW, sys: SY ? SY.id : null,
         };
         if (line.beSkip && line.beSkip.length) {
           const stops = rt.st.map(function (id, i) { return line.beSkip.includes(id) ? -1 : i; }).filter(function (i) { return i >= 0; });
@@ -2219,6 +2238,11 @@
       let pc = 0; for (const l of ls) pc += M.platCars(net, st.id, l) * mcap.platCapPerCar * (M.isShared(st, l) ? 1 : mcap.platForm[M.platForm(st,l)]?.cap || 1);
       C.capP[i] = pc || M.platCars(net, st.id) * mcap.platCapPerCar * pk;
       if (st.design) CM.StationFlow?.compile(C,i,city);
+      else if(st.equipment&&CM.StationPolicy){
+        const kit=CM.StationPolicy.stats(st);
+        C.capG[i]=Math.min(C.capG[i],kit.gateCap);
+        C.capP[i]*=kit.screen;
+      }
     });
     // 换乘通道（v3.7）：两端都在编译结果里的才参与；只有两端都通车时求解器才使用
     C.links = [];
@@ -2246,7 +2270,7 @@
   // 运营指纹（v3.7）：可走的线网（运营车站的位置与能力、站台层与方向、路线与运行时间、通道）。只改名改色、只动未接线的车站时不变，客流不必重算
   M.opsKey = function (C) {
     const out = [], r1 = function (v) { return Math.round(v * 10); };
-    for (const r of C.routes) out.push(['r', r.lineId, r.svc || '', r.stIds.join(','), r.legSec.map(r1).join(','), r.legLenM.map(r1).join(','), (r.dw || []).map(r1).join(','), r.cap, r.cars, r1(r.cycleSec), r.sys || '', (r.lvPen || []).join(''), r.kmh, r.opsK, r.fMax || 30, r.fareAdd || 0, r.loop ? 1 : 0].join(':'));
+    for (const r of C.routes) out.push(['r', r.lineId, r.svc || '', r.stIds.join(','), r.legSec.map(r1).join(','), r.legLenM.map(r1).join(','), (r.dw || []).map(r1).join(','), r.cap, r.cars, r1(r.cycleSec), r.sys || '', (r.lvPen || []).join(''), r.kmh, r.opsK, r.fMax || 30, r.fareAdd || 0, r.bizCars || 0, r.bizMult || 0, r.loop ? 1 : 0].join(':'));
     C.stations.forEach(function (s, i) {
       if (!C.serviced[i]) return;
       const dir = C.lineDir && C.lineDir[i] ? Array.from(C.lineDir[i].entries()).map(function (e) { return e[0] + '=' + Math.round(Math.atan2(e[1][1], e[1][0]) * 100); }).join(',') : '';
@@ -2333,7 +2357,7 @@
     let maxD = 0;
     if (st && st.dt) for (const k in st.dt) if (Number.isInteger(st.dt[k]) && st.dt[k] > maxD) maxD = Math.min(2, st.dt[k]);
     const extraK = (M.DEPTH_OPS_K[maxD] || 0) + (st && st.xs ? M.STACKED_OPS_K : 0);
-    return base * (1 + extraK) + (CM.StationDesign && (st?.design || st?.finish) ? CM.StationDesign.upkeep(st) : 0);
+    return base * (1 + extraK) + (st?.equipment&&!st.design&&CM.StationPolicy?CM.StationPolicy.upkeep(st):0) + (CM.StationDesign && (st?.design || st?.finish) ? CM.StationDesign.upkeep(st) : 0);
   };
   // 换乘通道（v3.7）：造价与运营费按本城单价折算
   M.linkLenM = function (net, L) { const A = net.stations[L.a], B = net.stations[L.b]; return A && B ? U.dist(A.x, A.y, B.x, B.y) * CFG.CELL_M : Infinity; };
@@ -2531,6 +2555,12 @@
       let relocated = false;     // 位置或建设方式有变化：始终检查选址与站距（与是否收费无关）
       // 天地换乘：各线路站台层；新增的站台层按该建设方式车站造价的 levelFactor 计费（共用站厅与出入口）
       const dl = s.lv ? M.stationLevels(draft, id) : [s.type], ol = o ? (o.lv ? M.stationLevels(off, id) : [o.type]) : [];
+      if(s.equipment&&!s.design&&CM.StationPolicy&&JSON.stringify(s.equipment)!==JSON.stringify(o?.equipment)){
+        const amt=CM.StationPolicy.cost(s,o,year)*stationK(s);
+        if(o)res.changes.mod.push('调整车站设施 '+s.name);
+        if(amt>0)item(o?'upgrade':'construction','车站设备 '+s.name,amt,id);
+        for(const lid of M.stationLines(draft,id))res.affectedLines.add(lid);
+      }
       if ((s.design||s.finish||o?.finish) && CM.StationDesign && (CM.StationDesign.changed(s,o) || s.x!==o?.x || s.y!==o?.y)) {
         const problem = CM.StationDesign.issueAt(city,s);
         if(problem) conflict({type:'site',kind:'station',ref:id,x:s.x,y:s.y,msg:'车站「'+s.name+'」'+problem,how:'打开设计车站，调整楼层、设施或出入口。'});

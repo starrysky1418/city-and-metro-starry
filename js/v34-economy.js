@@ -146,7 +146,7 @@
     },
     // 单站日收入（万元）：flow 为当天进出站 + 换乘人次（12 万人次以上逐渐饱和）；g 给出时计入经济周期
     stationDaily: function (level, flow, hub, y, g, station) {
-      const rent=station?.design ? CM.StationDesign.shop(station)*TOD.LEVELS[1].k : 0;
+      const rent=station?.design&&!level ? CM.StationDesign.shop(station)*TOD.LEVELS[1].k : 0;
       return flow / (1 + flow / 120000) * CFG.fareDefault.flat * (TOD.LEVELS[level||0].k+rent) * (CFG.economy.todK || 1) * (hub ? TOD.HUB : 1) * TOD.pi(y) / 10000 * (g ? TOD.cycle(g, level) : 1); },
     // 单站日成本（万元）：累计投入（到该等级为止）× 年成本率 ÷ 365
     stationCost: function (level, y, size, hub) { return level ? TOD.cost(level, y, size, hub) * TOD.LEVELS[level].upkeep / 365 : 0; },
@@ -175,7 +175,9 @@
     const crossWan = daily && daily.ready && cross > 0 ? cross / 10000 : 0;
     const fareWan = daily && daily.ready ? daily.fare / 10000 + crossWan : 0;
     if (crossWan) this.cur.crossFee = (this.cur.crossFee || 0) + crossWan;
+    this.lastSecurityCost=0;
     const ops = this.dailyOps(daily, compiled, year);
+    if(this.lastSecurityCost)this.cur.security=(this.cur.security||0)+this.lastSecurityCost;
     this.income('fare', fareWan, weights?.fare);
     this.spend('ops', ops, weights?.ops);
     this.cur.days++;
@@ -203,8 +205,24 @@
       stationOpTotals.set(compiled, costs);
     }
     const index = this.opsIndex(year);
-    if (byStation) costs.stations.forEach((cost, i) => { byStation[i] = cost * index; });
-    return costs.total * index;
+    const check=CM.StationPolicy?.security(this.stationPolicy);
+    let extra=0;
+    if(check&&!costs.security)costs.security=compiled.stations.map((st,i)=>
+      CFG.ops.stationDaily[st.size]*(compiled.stJ?CM.Juris.opsK(compiled.stJ[i],year):1));
+    if(check&&!byStation&&costs.lastCheck?.scope===check.scope){
+      extra=costs.lastCheck.units*(check.equipment+check.labor);
+    }else if(check||byStation){
+      let units=0;
+      costs.stations.forEach((cost,i)=>{
+        const add=check&&CM.StationPolicy.applies(check,compiled,i)?costs.security[i]*(check.equipment+check.labor):0;
+        if(add)units+=costs.security[i];
+        extra+=add;
+        if(byStation)byStation[i]=(cost+add)*index;
+      });
+      if(check)costs.lastCheck={scope:check.scope,units};
+    }
+    this.lastSecurityCost=extra*index;
+    return (costs.total+extra)*index;
   };
   Economy.prototype.dailyOps = function (daily, compiled, year) {
     if (!daily || !compiled) return 0;
@@ -355,7 +373,7 @@
       if (c.fare > 0.5) this.log('fare', c.fare, 'gen', '本月票款（' + c.days + ' 天' + (c.wdDays || c.weDays ? '：' + (c.wdDays || 0) + ' 个工作日、' + (c.weDays || 0) + ' 个周末日' : '') + '）', when);
       if (c.commerce > 0.5) this.log('commerce', c.commerce, 'gen', '本月车站商业收入（广告与租金）', when);
       if (c.todCost > 0.5) this.log('ops', -c.todCost, 'gen', '本月车站商业运营与维护成本', when);
-      if (c.ops > 0.5) this.log('ops', -c.ops, 'gen', '本月运营成本（' + c.days + ' 天）', when);
+      if (c.ops > 0.5) this.log('ops', -c.ops, 'gen', '本月运营成本（' + c.days + ' 天）'+(c.security?'，含安检 '+U.fmtMoney(c.security,2):''), when);
     }
     this.cur.closed = true;
     this.ledger.push(this.cur);

@@ -4813,3 +4813,13 @@ input[type=range][disabled]::-webkit-slider-thumb { transform: none; box-shadow:
 @media (max-width:1040px) {
   #app:has(#legendCard:not(.hidden),#rightPanel:not(.closed)) #banner .traffic-pending { display:none; }
 }
+
+.sp-panel .sp-row,.sp-panel .sp-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0}
+.sp-panel .sp-row{border-bottom:1px solid #8693a429;justify-content:space-between}
+.sp-panel small{display:block;opacity:.75;margin-top:5px}
+.sp-select{display:flex;background:#8195ae1c;border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
+.sp-select button{background:none;border:none;color:inherit;border-radius:8px;padding:8px 15px;cursor:pointer;font-weight:600}
+.sp-select button.chosen{background:#246db2;color:white}
+.sp-panel .sp-off{color:#b94b32}
+.mc-nav[data-v=security] em{min-width:max-content;padding-inline:6px}
+.sp-panel .note{margin:12px 0}

@@ -444,6 +444,7 @@
     const show = function (s, top) {
       if (endGateHold) endGateHold();
       refreshAfterEdit = false;
+      if(st.view!==s.view)st.policyDraft=null;
       st.view = s.view; st.id = s.id || null; st.root = ROOT_OF[s.view] || s.view;
       app.classList.remove('quiet');
       draw(); content.scrollTop = top || 0;
@@ -455,6 +456,7 @@
     const openStation = function (sid) { open({ view: 'station', id: sid }); };
     const go = function (v, target) {
       if (v === 'lines' || v === 'stations') { setRoot(v); if (target) (v === 'lines' ? openLine : openStation)(target); return; }
+      if(v==='security'||v==='standards'){setRoot(v);return;}
       if (v === 'fare') { setRoot('fare'); return; }
       if (v === 'finance') { setRoot('finance'); return; }
       if (v === 'takeover' && navs.takeover) { if (target) self._tk = { rid: target }; setRoot('takeover'); return; }
@@ -469,6 +471,7 @@
     if (g.fleet) navs.fleet = nav('fleet', 'train', '列车管理');
     navs.finance = nav('finance', 'coin', '财务');   // 线路与车站收支、商业开发（v3.0 玩家建议）
     navs.fare = nav('fare', 'ticket', '票价管理');
+    navs.security=nav('security','shield','安检管理');
     if (CM.Takeover && CM.Takeover.list().length) navs.takeover = nav('takeover', 'train', '铁路接管');   // 既有铁路接管（v3.0）：只在写了 railTakeover 的地图上出现
     const hasBgRail = (CM.BgNet && CM.BgNet.lines() && !CM.BgNet.lines().auto) || g.mapId === 'be';
     if (hasBgRail) navs.bgrail = nav('bgrail', 'train', '背景铁路');
@@ -484,6 +487,7 @@
         btn.setAttribute('aria-current', active ? 'page' : 'false');
       }
       const al = A.active(g).length;
+      count(navs.security,CM.StationPolicy.caption(g.stationPolicy),!!g.stationPolicy.scope);
       count(navs.home, al, true); count(navs.lines, Object.keys(g.net.lines).length); count(navs.stations, Object.keys(g.net.stations).filter(function (sid) { return !g.net.stations[sid].v; }).length);
       if (navs.fleet) count(navs.fleet, g.fleet.trains.length);
       const gates = CM.CityLink.gates(g);
@@ -850,6 +854,7 @@
     } };
     const stationsView = function () {
       setBar([['车站管理']]);
+      bar.append(h('button',{class:'btn ghost',onclick:()=>open({view:'standards'})},ic('gear',16),'建设标准'));
       const rows = stationRows(), over = rows.filter(function (r) { return r.load > 1; }), xfer = rows.filter(function (r) { return r.lines.length > 1; }), dev = rows.filter(function (r) { return r.s.tod; }), host = h('section', { class: 'mc-card' }), pager = h('div', { class: 'mc-pager' });
       const base = { all: rows, over: over, xfer: xfer, dev: dev }[st.f.stations];
       if (st.lineF !== 'all' && !g.net.lines[st.lineF]) st.lineF = 'all';
@@ -983,8 +988,8 @@
           h('button', { class: 'btn sm primary', disabled: !q.items.length ? true : null, 'data-batch': 'tod-ok', onclick: function () {
             const r = self.applyBatchTod(q);
             if (r.error) { self.toast(r.error, 'bad'); return; }
-            st.ask = 0; self.toast(r.n + ' 座车站的商业开发已加入建设草案（可在草案里分段确认）', 'good'); draw();
-          } }, '加入建设草案'),
+            st.ask = 0; self.toast('已为 ' + r.n + ' 座车站完成商业开发', 'good'); draw();
+          } }, '立即开发'),
           h('button', { class: 'btn sm ghost', onclick: function () { st.ask = 0; st.syncBatch(); } }, '取消'));
       };
       st.syncBatch = function () {
@@ -1005,9 +1010,9 @@
               onclick: function () { todLevel = l; st.ask = 0; st.syncBatch(); } }, l + ' · ' + T.LEVELS[l].name);
           })),
           h('button', { class: 'btn sm', disabled: !todLevel || !profitable.length ? true : null,
-            'data-tip': '按当前客流估算，筛选目标等级月净收益和升级净增收益均为正的车站',
-            onclick: function () { st.sel.clear(); for (const item of profitable) st.sel.add(item.id); st.ask = 0; fill(); } },
-            '选择能盈利的车站' + (todLevel ? '（' + profitable.length + '）' : '')),
+            'data-tip': '按当前客流估算，筛选目标等级月净收益和升级净增收益均为正的车站并直接弹出总价确认',
+            onclick: function () { st.sel.clear(); for (const item of profitable) st.sel.add(item.id); st.ask = todLevel; fill(); } },
+            '一键开发盈利车站' + (todLevel ? '（' + profitable.length + '）' : '')),
           h('button', { class: 'btn sm', disabled: !todLevel || !n ? true : null,
             onclick: function () { st.ask = todLevel; st.syncBatch(); } }, '开发至所选等级'),
           n ? h('button', { class: 'btn sm ghost', onclick: function () { st.ask = 0; st.sel.clear(); fill(); } }, '取消选择') : null,
@@ -1129,7 +1134,7 @@
       if (!D || !D.ready) { setContent([tabs, h('section', { class: 'mc-card' }, empty('coin', '收支计算中', '线路运营后，这里按月显示每条线路、每座车站的票款、成本与盈亏。'))]); return; }
       const T = D.tot, cost = T.train + T.station + T.todCost, net = T.fare + T.com - cost;
       const sum = h('section', { class: 'mc-card mc-pad' }, h('div', { class: 'mc-kpis' },
-        kpi('月票款', U.fmtMoney(T.fare), '按当前客流估算'), kpi('商业收入', U.fmtMoney(T.com), '车站商业开发'), kpi('运营成本', U.fmtMoney(cost), '列车 ' + U.fmtMoney(T.train) + ' · 车站 ' + U.fmtMoney(T.station)),
+        kpi('月票款', U.fmtMoney(T.fare), '按当前客流估算'), kpi('商业收入', U.fmtMoney(T.com), '车站商业开发'), kpi('运营成本', U.fmtMoney(cost), '列车 ' + U.fmtMoney(T.train) + ' · 车站 ' + U.fmtMoney(T.station) + (g.econ.cur.security?'（本月已含安检 '+U.fmtMoney(g.econ.cur.security,2)+'）':'')),
         kpi('月盈亏', (net < 0 ? '−' : '') + U.fmtMoney(Math.abs(net)), cost > 0 ? '票款覆盖 ' + U.fmtPct(T.fare / Math.max(1e-9, T.train + T.station), 0) : '', net < 0 ? 'warn' : '')),
         h('div', { class: 'tiny muted', style: { marginTop: '6px' } }, '估算：票款按乘客公里分到线路、按进站人次 × 全网平均票价分到车站；列车运营费按车厢公里分摊；换乘站的车站运营费和商业收支在各线路间平分。实际收支以每月账目为准。'));
       const prev = content.querySelector('.mc-fin-table');
@@ -1363,7 +1368,83 @@
       ]);
     };
 
-    const VIEWS = { home: overview, lines: linesView, stations: stationsView, fleet: fleetView, finance: financeView, takeover: takeoverView, bgrail: bgrailView, line: lineDetail, station: stationDetail, fare: fareView, gates: gatesView };
+    const standardsPanel=({s,v,row,paint,apply,money,P})=>{
+      setBar([['车站管理',()=>setRoot('stations')],['建设标准']]);
+      const net=nets(),lines=Object.values(net.lines),list=Object.values(net.stations).filter(x=>!x.v&&!x.rail&&!x.portal);
+      const limit=P.available(g.clock.y),keys=['gates','screen','vertical','lift','alert','auto'];
+      const choice=h('select',{'aria-label':'改造范围',onchange:e=>{st.scopeLine=e.target.value;paint();}},
+        h('option',{value:''},'全网普通站'),lines.map(l=>h('option',{value:l.id},l.name)));
+      choice.value=st.scopeLine||'';
+      const targets=list.filter(x=>P.eligible(x)&&(!choice.value||M.stationLines(net,x.id).includes(choice.value)));
+      const batch=mode=>{
+        if(g.jumping||g.pending||g.draft?.liveSnap)return self.toast('请等待当前操作结束','info');
+        const jobs=[];
+        for(const x of targets){
+          const a=x.equipment||{g:1,v:1,l:1,d:0},b=P.kit(v,g.clock.y);
+          const k=mode==='all'?b:{...a};
+          if(mode==='screen')k.d=b.d;
+          if(mode==='lift')k.l=1;
+          if(mode==='gate')k.g=b.g;
+          for(const j in k)k[j]=Math.max(k[j],a[j]);
+          if(!x.equipment&&mode==='screen'&&!k.d)continue;
+          if(!x.equipment||JSON.stringify(a)!==JSON.stringify(k))jobs.push([x.id,k]);
+        }
+        if(!jobs.length)return self.toast('没有需要升级的普通站','info');
+        const res=g.edit(n=>{for(const [id,k] of jobs)n.stations[id].equipment=k;});
+        if(res?.error)return self.toast(res.error,'bad');
+        self.toast(jobs.length+' 座车站已加入草案，请核对报价后确认','good');draw();
+      };
+      const elevated=list.filter(x=>x.type!=='surface'), covered=elevated.filter(P.accessible).length;
+      const limited=g.econ.cityAccounts||g.mapId==='be'||g.compiled.stJ;
+      setContent([h('section',{class:'mc-card mc-pad sp-panel'},
+        h('b',null,'新建车站默认配置'),
+        row('screen','屏蔽门',['不装','半高','最高可用'],'1980 年起半高 +3%，2000 年起全高 +5%。当前可用：'+['无','半高','全高'][limit]),
+        row('gates','闸机',['经济','标准','充足'],'小 / 中 / 大 / 超大站分别配置 '+['1 / 2 / 4 / 8','2 / 4 / 8 / 16','4 / 8 / 16 / 32'][v.gates]+' 组，受站厅与出口限制'),
+        row('vertical','楼梯与扶梯',['基础','标准','舒适'],'基础以楼梯为主，舒适增加扶梯'),
+        row('lift','电梯',['不装','安装'],'站台电梯覆盖 '+covered+' / '+elevated.length+' 站'+(elevated.length?'（'+Math.round(100*covered/elevated.length)+'%，不含地面站）':'')),
+        row('alert','闸机扩容提醒',['关闭','开启'],'高峰达到闸机能力的 85% 时提醒'),
+        limited?h('p',{class:'note'},'特殊财政地图仅提示扩容，建设须手动确认。'):row('auto','自动付费扩容',['关闭','开启'],'按月为普通站增设闸机，资金不足时跳过'),
+        h('div',{class:'sp-actions'},h('button',{class:'btn primary',onclick:()=>apply(keys,'已保存新站标准')},'保存新站标准')),
+        h('b',null,'既有车站改造'), h('div',{class:'sp-actions'},choice,targets.length+' 座可选'),
+        h('div',{class:'note'},'按上方当前选择只升级、不降级。跳过手动设计站。站内商铺随 TOD 布置，租金不叠加。'),
+        h('div',{class:'sp-actions'},[['all','全部设施'],['screen','加装屏蔽门'],['gate','增设闸机'],['lift','加装电梯']].map(([m,t])=>h('button',{class:'btn ghost',disabled:m==='screen'&&(!limit||!v.screen),onclick:()=>batch(m)},t+' → 草案'))))]);
+    };
+    const policyPage=security=>{
+      const P=CM.StationPolicy, s=g.stationPolicy, v=st.policyDraft??={...s};
+      const paint=()=>policyPage(security);
+      const money=n=>U.fmtMoney(n,2);
+      const row=(key,label,options,help)=>h('div',{class:'sp-row'},
+        h('div',{},h('b',null,label),h('small',null,help)),
+        h('div',{class:'sp-select'},options.map((name,i)=>h('button',{class:+v[key]===i?'chosen':'','aria-pressed':String(+v[key]===i),onclick:()=>{
+          v[key]=typeof s[key]==='boolean'?!!i:i;paint();
+        }},name))));
+      const apply=(keys,reset)=>{
+        if(g.pending||g.jumping||g.draft?.liveSnap)return self.toast('请等待当前操作结束','info');
+        for(const k of keys)s[k]=v[k];
+        if(security){
+          for(const ctx of Object.values(g.model.ctxs||{}))for(const p of ctx.per||[])p.securityQueue=null;
+          g.model.wake(2);g.invalidatePrediction('安检调整，重新计算建设预测');
+          g.logEvent({tag:'经营',title:'调整安检',desc:P.caption(s)});
+        }
+        g.touch();self.markUnsaved();st.policyDraft=null;draw();
+        self.toast(reset||'设置已保存','good');
+      };
+      if(!security)return standardsPanel({s,v,row,paint,apply,money,P});
+      setBar([['安检管理']]);
+      const q=P.security(v),[eq,wages]=P.month(g,v),keys=['scope','machines','staff','strict'];
+      const card=h('section',{class:'mc-card mc-pad sp-panel'},
+        h('div',{class:'sp-actions'},ic('shield',22),h('b',null,'当前 · '+P.caption(s)),h('span',{class:'grow'}),
+          h('button',{class:'btn ghost sp-off',disabled:!s.scope,onclick:()=>{v.scope=0;apply(['scope'],'全网安检已关闭');}},'关闭全网安检')),
+        row('scope','执行范围',g.mapId==='mz'?['关闭','全网','仅珠海']:['关闭','全网'],'仅影响乘客从站外进站'),
+        row('machines','安检机',['精简','标准','加强'],'设备月费 '+money(eq)),
+        row('staff','安检人员',['精简','标准','充足'],'人员月费 '+money(wages)),
+        row('strict','检查严格程度',['简单','常规','严格'],'检查越严格，进站越慢'),
+        h('div',{class:'note'},'以上为方案预览。月费按当前车站和本月天数估算，计入车站运营费。高峰排队另计。本月已支出 '+money(g.econ.cur.security||0)+'，上月支出 '+money(g.econ.ledger.at(-1)?.security||0)),
+        h('div',{class:'sp-actions'},h('button',{class:'btn ghost',onclick:()=>{Object.assign(v,P.defaults(g.mapId));paint();}},'恢复默认配置'),
+          h('button',{class:'btn primary',onclick:()=>apply(keys,'安检政策已更新')},'应用安检政策')));
+      setContent([h('div',{class:'mc-kpis'},kpi('预计月费',money(eq+wages),'设备与人员'),kpi('进站能力',q?'−'+(100*q.loss).toFixed(1)+'%':'无影响','相对关闭安检'),kpi('每次进站',q?'+'+q.sec+' 秒':'无延误','不含排队')),card]);
+    };
+    const VIEWS = { security:()=>policyPage(true), standards:()=>policyPage(false), home: overview, lines: linesView, stations: stationsView, fleet: fleetView, finance: financeView, takeover: takeoverView, bgrail: bgrailView, line: lineDetail, station: stationDetail, fare: fareView, gates: gatesView };
     const draw = function () {
       if (CM.game !== g) { close(null, true); return; }
       const keepLive = self.live;   // 详情面板的定时刷新项不受影响；App 内容按月与操作刷新
@@ -1415,7 +1496,7 @@
       if (st.view === 'fare' && fareEditor) fareEditor.refreshFare();
       const editing = activeEditor();
       if (editing) refreshAfterEdit = true;
-      if (editing || (refreshAfterEdit && editPointer != null) || st.hold || st.view === 'fare') { drawRail(); drawDraft(); return; }
+      if (editing || (refreshAfterEdit && editPointer != null) || st.hold || st.view === 'fare' || st.view==='security'||st.view==='standards') { drawRail(); drawDraft(); return; }
       app.classList.add('quiet'); const top = content.scrollTop; draw(); content.scrollTop = top;
     }, el: app, state: function () { return { root: st.root, view: st.view, id: st.id, tab: st.view === 'line' ? st.tab.line : (st.view === 'station' ? st.tab.station : (st.view === 'fare' ? st.tab.fare : null)) }; } };
     const scheduleEditorRefresh = function () {

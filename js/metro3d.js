@@ -335,12 +335,12 @@
       const src = (g.draft && g.draft.net.stations[s.id]) || g.net.stations[s.id] || s;
       const era = CM.Agents.eraOf(Math.max((s.built && s.built[0]) || y, y - 40, src.renov || 0));
       let lk = ''; C.stationLines[i].forEach(function (id) { const L = C.net.lines[id], fmL = CM.Fleet && CM.Fleet.formForLine ? CM.Fleet.formForLine(g, id, L, LF) : null; lk += id + (L ? AXL.line(L) : '') + (C.tiers ? ':' + CM.Metro.platformTier(C.tiers, s, id) : '') + (fmL ? fmL.id : ''); });   // 换乘分层（v3.4）、线路车辆的型式（v3.6 站台样式）变了也重建
-      const MT = CM.Metro, pk = MT.platKey(s) + MT.platForm(s) + (s.xp || '') + (s.design||s.finish?hash(JSON.stringify(s.design||s.finish)):'');   // 站台长度与形式、站台方向（v3.9）变了也重建
+      const MT = CM.Metro, pk = MT.platKey(s) + MT.platForm(s) + JSON.stringify(s.equipment||0) + (s.xp || '') + (s.design||s.finish?hash(JSON.stringify(s.design||s.finish)):'');   // 站台长度与形式、站台方向（v3.9）变了也重建
       const sig = hash('st|' + s.id + '|' + s.x.toFixed(4) + ',' + s.y.toFixed(4) + '|' + s.type + '|' + s.size + '|' + pk + '|' + JSON.stringify(s.pd || 0) + '|' + JSON.stringify(s.po || 0) + (s.ax != null ? s.ax : '') + '|' + (C.serviced[i] ? 1 : 0) + '|' + lk + '|' + JSON.stringify(src.decor || 0) + '|' + (src.tod || 0) + '|' + JSON.stringify(src.lv || 0) + '|' + era + '|' + hash(adj.get(s.id) || ''));
       const it = { kind: 'st', sig: sig, i: i, id: s.id };
       all.add(sig);
       const o = draft ? g.net.stations[s.id] : null;
-      if (draft && (!o || o.x !== s.x || o.y !== s.y || o.type !== s.type || o.size !== s.size || MT.platKey(o) + MT.platForm(o) + (o.xp || '') + (o.design||o.finish?hash(JSON.stringify(o.design||o.finish)):'') !== pk)) { dItems.push(it); continue; }
+      if (draft && (!o || o.x !== s.x || o.y !== s.y || o.type !== s.type || o.size !== s.size || MT.platKey(o) + MT.platForm(o) + JSON.stringify(o.equipment||0) + (o.xp || '') + (o.design||o.finish?hash(JSON.stringify(o.design||o.finish)):'') !== pk)) { dItems.push(it); continue; }
       if (!draft) { base.add(sig); ids.add(s.id); }
       if (prev && !prev.has(s.id)) { it.grow = true; grow.push(it); }
       add(tileKey(s.x, s.y), it);
@@ -696,8 +696,9 @@
       };
       const screen=m.screen;
       if (screen && !ly.inner) for(const x of ly.edges) {
-        box(0,x,len*.95,.12,level,level+1.12*MH,[116,162,182]);
-        box(0,x,len*.95,.15,level+1.12*MH,level+1.28*MH,m.col);
+        const height=!m.s.design&&m.s.equipment?.d===2?2.1:1.12;
+        box(0,x,len*.95,.12,level,level+height*MH,[116,162,182]);
+        box(0,x,len*.95,.15,level+height*MH,level+(height+.16)*MH,m.col);
       }
       if (!m.tf) {
         for (const x of ly.edges) {
@@ -712,7 +713,7 @@
             for (const side of [-1, 1]) {
               const e = x + side * hw, col = Math.abs(e) < Math.abs(x) ? m.innerCol : m.col;
               box(0, x + side * hw * .72, len * .72, .2, roof - .55 * MH, roof + .14 * MH, col);
-              if (m.s.design && !screen) continue;
+              if (!screen) continue;
               box(0, e, len * .96, .11, level, level + 1.18 * MH, mixc(col, pale, .68));
               box(0, e, len * .96, .18, level + 1.18 * MH, level + 1.38 * MH, col);
               for (let k = -6; k <= 6; k++) box(len * k / 7, e, .12 * MW, .17, level, level + 1.18 * MH, col);
@@ -974,7 +975,7 @@
       uB.box(cx, cz, ca, sa, len, hwS, hh - 1.2 * MH, hh + 4.8 * MH, mixc(col, [255, 255, 255], 0.55));
       sB.box(cx, cz, ca, sa, len, hwS, hh - 1.3 * MH, hh - 1.1 * MH, floor);
       for (const q of LY.plats) { const p = at(0, q[0] * MW); sB.box(p[0], p[1], ca, sa, len * 0.97, q[1] * MW, hh - 1.1 * MH, hh + PL, plat, shade(plat, 1.04)); }
-      const screen=!m.s.design || m.screen;
+      const screen=m.s.design?m.screen:!!m.s.equipment?.d, doorHeight=!m.s.design&&m.s.equipment?.d===1?1.12:2.1;
       for (const x of LY.edges) {
         if (!screen) {
           const p=at(0,(x+edgeInward(LY,x)*.55)*MW);
@@ -983,11 +984,11 @@
         }
         const d = edgeInward(LY, x), g = at(0, (x - d * .05) * MW);
         const lineCol = LY.inner && Math.abs(x) < LY.plats[1][0] ? m.innerCol : col;   // 门在站台边缘略向轨道一侧
-        sB.box(g[0], g[1], ca, sa, len * 0.95, 0.0007, hh + PL, hh + PL + 2.1 * MH, LY.inner ? mixc(lineCol, plat, .68) : glass);
-        sB.box(g[0], g[1], ca, sa, len * 0.95, 0.0012, hh + PL + 2.1 * MH, hh + PL + 2.5 * MH, lineCol);
+        sB.box(g[0], g[1], ca, sa, len * 0.95, 0.0007, hh + PL, hh + PL + doorHeight * MH, LY.inner ? mixc(lineCol, plat, .68) : glass);
+        sB.box(g[0], g[1], ca, sa, len * 0.95, 0.0012, hh + PL + doorHeight * MH, hh + PL + (doorHeight+.4) * MH, lineCol);
         for (let k = -5; k <= 5; k++) {
           const p = at(k * len / 6, x * MW);
-          sB.box(p[0], p[1], ca, sa, .12 * MW, .24 * MW, hh + PL, hh + PL + 2.1 * MH, shade(lineCol, .72));
+          sB.box(p[0], p[1], ca, sa, .12 * MW, .24 * MW, hh + PL, hh + PL + doorHeight * MH, shade(lineCol, .72));
         }
         const p = at(0, (x + d * .55) * MW);
         sB.box(p[0], p[1], ca, sa, len * .95, .22 * MW, hh + PL, hh + PL + .04 * MH, [246, 190, 75]);

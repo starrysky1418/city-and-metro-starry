@@ -27,7 +27,10 @@
     '请在本轮结算结束后再调整规划': 'Wait for the current update to finish before changing your plan.',
     '原有建设计划 · 可随时移除，不设期限': 'Earlier plan · No deadline. Dismiss at any time.',
     '本局已关闭发展目标': 'Development goals are disabled', '可继续自由建设。运营提醒仍可在待办中查看。': 'Keep building freely. Operational alerts are available in your to-do list.',
-    '城市规划': 'Plans', '市民需求': 'Needs', '城市故事': 'Stories', '政府委托': 'Contracts', '发展历程': 'History',
+    '城市规划': 'Plans', '市民需求': 'Needs', '城市故事': 'Stories', '政府委托': 'Contracts', '发展历程': 'History', '已追踪': 'Tracked',
+    '当前追踪目标（最多 3 项），涵盖自主规划、市民需求与城市故事。': 'Currently tracked goals (up to 3) across plans, needs and stories.',
+    '尚未追踪目标': 'No tracked goals',
+    '在城市规划、市民需求或城市故事中点击「追踪目标」，最多可同时追踪 3 项并在此集中查看完整进度。': 'Click Track in Plans, Needs or Stories to follow up to 3 goals here.',
     '选择此规划': 'Start plan', '更换为此规划': 'Switch plan', '更换当前规划？': 'Switch to a new plan?',
     '更换规划': 'Switch plan', '放弃当前规划？': 'Drop the current plan?', '放弃规划': 'Drop plan',
     '追踪目标': 'Track', '取消追踪': 'Untrack', '显示追踪': 'Show tracker', '收起追踪': 'Hide tracker',
@@ -54,7 +57,7 @@
     '建设前': 'Before', '改善后': 'After', '核实中': 'Checking', '已暂停': 'Paused', '关闭发展目标': 'Disable goals'
   });
   const tabs = [
-    ['plan', '城市规划', 'map'], ['need', '市民需求', 'people'], ['story', '城市故事', 'book'],
+    ['tracked', '已追踪', 'starOn'], ['plan', '城市规划', 'map'], ['need', '市民需求', 'people'], ['story', '城市故事', 'book'],
     ['ppp', '政府委托', 'briefcase'], ['history', '发展历程', 'trophy']
   ];
   const kindLabels = { plan: '自主规划', story: '城市故事', need: '市民需求', legacy: '往期目标', milestone: '里程碑', opt: '自愿挑战' };
@@ -280,12 +283,21 @@
     else if (!enabled) {
       const tutorial = g.tutorial || CM.DATA.tutorial;
       body.appendChild(tutorial ? empty('flag', tabs.find(k => k[0] === tab)?.[1] || '城市发展', {
+        tracked: '这里会集中显示你当前追踪的最多 3 项发展目标与完整进度。',
         plan: '在城市地图中，选择想改善的区域和发展方向。如何建造由你决定。',
         need: '客流稳定后可查看市民的出行难题，定位到地图寻找解决办法。',
         story: '城市有自己的历史背景和发展机会。提前建成的线路也会被认可。',
         ppp: '经营挑战中可以投标政府合同，或主动接受限时挑战。',
         history: '这里会记录你的建设成果和城市里程碑。'
       }[tab]) : empty('map', '本局已关闭发展目标', '可继续自由建设。运营提醒仍可在待办中查看。'));
+    } else if (tab === 'tracked') {
+      const list = (v.tracked || []).slice(0, 3);
+      if (!list.length) body.appendChild(empty('star', '尚未追踪目标', '在城市规划、市民需求或城市故事中点击「追踪目标」，最多可同时追踪 3 项并在此集中查看完整进度。'));
+      else {
+        body.appendChild(head('当前追踪目标', list.length + ' / 3'));
+        body.appendChild(tip('当前追踪目标（最多 3 项），涵盖自主规划、市民需求与城市故事。'));
+        for (const t of list) body.appendChild(card(ui, g, v, t, false));
+      }
     } else if (tab === 'plan') plans(ui, g, body, v, m);
     else if (tab === 'need' || tab === 'story') {
       const need = tab === 'need', list = need ? v.needs : v.stories;

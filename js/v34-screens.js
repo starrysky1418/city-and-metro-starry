@@ -130,7 +130,7 @@
     };
     const title = CM.I18n && CM.I18n.get() === 'en' ? h('h1', { class: 'start-title' }, '城市与地铁') : h('h1', { class: 'start-title' }, '城市', h('span', { class: 'yu' }, '与'), '地铁');
     const wrap = h('div', { class: 'start-wrap' },
-      h('div', { class: 'ws-brand' }, h('span', { class: 'ws-logo', 'aria-hidden': 'true' }), title), h('div',{class:'starry-edition'},'STARRY 社区修改版 · 2.4'), h('div', { html: TITLE_DECO }),
+      h('div', { class: 'ws-brand' }, h('span', { class: 'ws-logo', 'aria-hidden': 'true' }), title), h('div',{class:'starry-edition'},'STARRY 社区修改版 · 2.4.1'), h('div', { html: TITLE_DECO }),
       h('div', { class: 'start-menu' },
         saveNote(),
         btn('play', '开始游戏', function () { self.showMapSelect(null, 'fwd'); }, { primary: true, sub: '选择地图（2D / 3D 同局切换）' }),
@@ -143,7 +143,7 @@
         h('a', { href: 'https://city-and-metro.pages.dev', target: '_blank', rel: 'noopener noreferrer' }, '原版网址'), ' · ',
         h('a', { href: 'https://b23.tv/H18TUXD', target: '_blank', rel: 'noopener noreferrer' }, '原作者视频'), ' · ',
         h('a', { href: 'LICENSE.txt', target: '_blank', rel: 'noopener' }, '© 2026 VinsonFung · 仅限非商业使用'), h('br'),
-        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.4 / 引擎 v' + CFG.GAME_VERSION));
+        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.4.1 / 引擎 v' + CFG.GAME_VERSION));
     // 右上角：公告、社区 B站视频入口与深浅主题切换。
     const news = h('button', { class: 'corner-btn' + (newsSeen() ? '' : ' dot'), 'data-tip': '更新公告', 'aria-label': '更新公告', onclick: function () { self.showNews(function () { self.showStart(); }); } }, ic('megaphone'));
     const bili = h('a', { class: 'corner-btn', href: 'https://www.bilibili.com/video/BV1Y5UyzHE5f/', target: '_blank', rel: 'noopener noreferrer', 'data-tip': '社区版 B站视频', 'aria-label': '社区版 B站视频' }, ic('bilibili'));
@@ -314,10 +314,12 @@
       const mc = mp.cfg.macro && mp.cfg.macro !== 'auto' ? mp.cfg.macro : null;
       if (mc && mc.gdp0) { const mo = mp.cfg.money, v = mc.gdp0; fl.push(['开局 GDP', '约 ' + (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 万' + mo.yi : U.fmtMoney(v, 0, mo))]); }
       const scList = scenariosOf(sel);
+      const COMMUNITY_SCENARIOS = new Set(['cd2010', 'sg1985', 'ny1990', 'tj2004', 'cq2004', 'qd2010', 'su']);
       const eraSwitch = scList.length > 1 ? h('div', { class: 'row', style: { gap: '6px', margin: '8px 0 2px', flexWrap: 'wrap' } },
         scList.map(function (sid) {
           const sm = CM.MAPS[sid];
-          return h('button', { class: 'btn sm' + (sid === sel ? ' primary' : ''), onclick: function () { if (sel === sid) return; sel = sid; snd('soft'); drawStage(); } }, sm.cfg.START.y + ' 年剧本');
+          const srcTag = COMMUNITY_SCENARIOS.has(sid) ? '社区版' : '原版';
+          return h('button', { class: 'btn sm' + (sid === sel ? ' primary' : ''), onclick: function () { if (sel === sid) return; sel = sid; snd('soft'); drawStage(); } }, sm.cfg.START.y + ' 年（' + srcTag + '）');
         })) : null;
       poster = h('div', { class: 'ms2-poster' },
         CM.thumbInto(h('img', { alt: '' }), cardOf(sel), theme),

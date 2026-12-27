@@ -141,7 +141,7 @@
       const screen=S.hasScreen(net,plan,p);
       const width=Math.min(1.5,Math.sqrt(p.width/ref));
       if(!C||!C.stationLines[i]?.size||C.stationLines[i].has(lid))
-        pc+=cars*mc.platCapPerCar*(mc.platForm[p.pf]?.cap||1)*width*(screen?1.05:1);
+        pc+=cars*mc.platCapPerCar*(mc.platForm[p.pf]?.cap||1)*width*(screen?(st.equipment?.d===1?1.03:1.05):1);
       const all=fac.filter(f=>f.cap&&f.floor===floor&&['stairs','lift','escalator'].includes(f.kind));
       const matched=all.filter(f=>CM.StationDesign.verticalFits?.(net,plan,p,f)??true);
       // 旧档可能只有邻台楼梯。保留原通路，避免旧线网因孤立站台突然中断。
@@ -209,7 +209,7 @@
         entry:avg(incoming.map(a=>a.min)),exit:avg(outgoing.map(a=>a.min))});
     }
     const hallBoost=Math.min(.6,sum(hubs)/X*.5);
-    const stairs=sum([...shaft]),gatesCap=sum(gates),doorCap=doors.length*doorCapacity;
+    const stairs=sum([...shaft]),gatesCap=Math.min(sum(gates),({S:4,M:8,L:16,XL:32}[plan.size]||32)*cap.gate),doorCap=doors.length*doorCapacity;
     const gateCap=Math.max(1,Math.round(Math.min(H,gatesCap,doorCap,needVertical?stairs:H)));
     const platCap=Math.max(1,Math.round(pc));
     const direct=plan.transfers.filter(p=>p.kind==='direct').length,shared=plan.transfers.some(p=>p.kind==='shared');

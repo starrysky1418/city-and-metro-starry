@@ -62,7 +62,7 @@
       if (CM.Traits) CM.Traits.Arch.attach(g);   // 考古发现（v3.0）：新局没有发现，清掉同一地图上一局的展示加成
       g.clock = Object.assign({}, CFG.START);
       if (CM.applyMoneyEra) CM.applyMoneyEra(g.clock.y, g.clock.m);   // 货币时期（巴黎）：显示货币随日期
-      g.city = new CM.City();
+      g.city = new CM.City(); CM.StationPolicy?.init(g);
       const mayAdvance = !opts.tutorial && opts.mode === 'free';
       const pre = mayAdvance && opts.startYear && Math.round(opts.startYear) > CFG.START.y;
       lp(0.06, '准备地图');
@@ -82,6 +82,7 @@
       g.model.setNetwork(g.compiled);
       lp(0.3, '建立交通模型');
       g.econ = new CM.Economy(g.mode, g.clock.y, g.clock.m, emptyStart ? D.emptyStartFunds : undefined);
+      g.econ.stationPolicy = g.stationPolicy;
       if (CM.Guangfo) CM.Guangfo.seed(g.econ);
       g.model.fare = g.econ.fare; g.model.crossFee = g.econ.cross;
       g.tasks = new CM.Tasks();
@@ -215,6 +216,7 @@
     try { if (sync) model.solveNow(4); else { yield* model.solveGen(2); model.wake(4); } } finally { model.onSolveProgress = null; }
     // 按所选年份重新开账：票价、拨款口径与任务从这一年开始；开局前的任务与统计不保留
     this.econ = new CM.Economy(this.mode, this.clock.y, this.clock.m);
+    this.econ.stationPolicy = this.stationPolicy;
     model.fare = this.econ.fare; model.crossFee = this.econ.cross;
     if (this.macro && CM.Macro) CM.Macro.sync(this);
     this.startYear = this.clock.y;
@@ -337,12 +339,13 @@
     if (!monthEnd) return lastDay;
 
     const { ledger, flow, ...accounts } = econ;
+    if(this.stationPolicy?.auto)lastDay.kits=Object.values(this.net.stations).filter(x=>x.equipment).map(x=>[x,x.equipment]);
     lastDay.accounts = { ...accounts, ...M.clone(accounts), revIdx: econ.revIdx, ledger: ledger.slice(), flow: flow.slice() };
     lastDay.city = this.city.monthCheckpoint(clock.y + (clock.m === 12 ? 1 : 0));
     lastDay.trafficYear = this.model.year;
     if (this.jumping) lastDay.jumpTraffic = { lastRefresh: this.jumping.lastRefresh, deferred: this.jumping.deferred };
     const state = lastDay.state = {
-      compiled: this.compiled, events: this.events.slice(), history: this.history.slice(), urbanState:this.urbanState,
+      netVersion:this.netVersion, opsVersion:this.opsVersion, compiled: this.compiled, events: this.events.slice(), history: this.history.slice(), urbanState:this.urbanState,
       congRef: this.congRef && { ...this.congRef }, eraBase: this.eraBase, xlNoted: this.xlNoted,
       _graphsDirty: this._graphsDirty, _compKey: this._compKey, _demandRef: this._demandRef,
       _seenNet: this._seenNet, _seenFare: this._seenFare, _seenFleet: this._seenFleet,
@@ -367,11 +370,13 @@
       return;
     }
     Object.assign(this, lastDay.state);
+    for(const [x,k] of lastDay.kits||[])x.equipment=k;
     if (this.jumping && lastDay.jumpTraffic) Object.assign(this.jumping, lastDay.jumpTraffic, { weekendModel: null });
     for (const [target, state] of [[this.econ, lastDay.accounts], [this.city, lastDay.city]]) {
       for (const key of Object.keys(target)) if (!Object.hasOwn(state, key)) delete target[key];
       Object.assign(target, state);
     }
+    this.city.stationPolicy=this.econ.stationPolicy=this.stationPolicy;
     this.city.foresight = this.foresight;
     if (CM.SimPlan) CM.SimPlan.attach(this);
     if (CM.Macro && this.macro) CM.Macro.sync(this);
@@ -764,6 +769,7 @@
       const railway = CM.RailConcessions && CM.RailConcessions.definition(this);
       if (railway && railway.id === 'schoen' && (y >= 1929 || (this.beState && this.beState.partner && CM.RailConcessions.available(this, railway))) && !this.railConcession) this.railConcession = { local: railway.start, express: 0 };
       const railChanged = berlinChanged || (CM.BerlinWar && CM.BerlinWar.month(this));
+      if(CM.StationPolicy)this.safeStep('车站管理',null,'闸机扩容',()=>CM.StationPolicy.review(this));
       const compKey = this.netVersion + ':' + (railway && CM.RailConcessions.available(this, railway) ? y : 0) + ':' + (railChanged ? ym : 0) + ':' + city.geoVer + ':' + city.terrainVer;
       const C = !railChanged && this._compKey === compKey && this.compiled ? this.compiled : compileNet(this.net, this);
       if (C.beBlocked && CM.Berlin) CM.Berlin.assignHomes(this, C);
@@ -1095,6 +1101,7 @@
     let r;
     try {
       r = fn(d.net);
+      CM.StationPolicy?.fill(this,d.net);
       if (!(r && r.error)) {
         const bad = M.validate(d.net);
         if (bad) r = { error: '操作已撤回：' + bad };
@@ -1119,6 +1126,7 @@
   Game.prototype.liveEdit = function (fn) { const d = this.ensureDraft(); fn(d.net); d.ver++; this.invalidatePrediction(); this.emit('draftLive'); };
   Game.prototype.endLive = function (changed) {
     const d = this.draft; if (!d || !d.liveSnap) return;
+    if(changed)CM.StationPolicy?.fill(this,d.net);
     if (changed) { M.pruneShared(d.net); pushHistory(d.undo, d.liveSnap); d.redo = []; }
     else d.net = readSnapshot(d.liveSnap);
     d.liveSnap = null; d.ver++; this.invalidatePrediction(); this.emit('draft');
@@ -1208,6 +1216,7 @@
   Game.prototype.draftStationEdits = function (id) {
     const before = this.net.stations[id], after = this.draft.net.stations[id], edits = [];
     if (!before || !after || M.isVirt(after)) return edits;
+    if(JSON.stringify(before.equipment)!==JSON.stringify(after.equipment))edits.push('车站设备');
     if (before.size !== after.size) edits.push('站厅规模');
     if (JSON.stringify(before.passing || {}) !== JSON.stringify(after.passing || {})) edits.push('越行线');
     if (JSON.stringify(before.hillEntrance || null) !== JSON.stringify(after.hillEntrance || null)) edits.push('高低出入口');
@@ -1240,7 +1249,7 @@
       const s = plan.stations[id];
       Object.assign(net.stations[id], {
         size: s.size, pl: s.pl, pf: s.pf, xp: s.xp ? s.xp.slice() : undefined,
-        x: s.x, y: s.y, type: s.type, ax: s.ax, axAuto: s.axAuto, tod: s.tod,
+        x: s.x, y: s.y, type: s.type, ax: s.ax, axAuto: s.axAuto, tod: s.tod, equipment:s.equipment&&{...s.equipment},
         passing: s.passing ? Object.assign({}, s.passing) : undefined,
         hillEntrance: s.hillEntrance ? s.hillEntrance.slice() : undefined,
       });
@@ -1724,6 +1733,7 @@
       meta: { gameId: this.id, name: this.name, mode: this.mode, seed: this.seed, createdAt: this.createdAt, gameVersion: CFG.GAME_VERSION, map: this.mapId || 'gz', mapVersion: (CM.MAPS[this.mapId || 'gz'] || {}).mapVersion || 1, scenario: (CM.MAPS[this.mapId || 'gz'] || {}).scenario || '', mapFp: (CM.MAPS[this.mapId || 'gz'] || {}).fp || '' },
       clock: Object.assign({}, this.clock),
       city: this.city.serialize(),
+      stationPolicy: this.stationPolicy && {...this.stationPolicy},
       trafficWarm: this.trafficWarmState(),
       net: this.net,
       // 叠图只标出保存时正在运营的接驳站，避免停运或仅接了虚拟节点的车站引导邻城误接。
@@ -1785,7 +1795,7 @@
       if (CM.applyMoneyEra) CM.applyMoneyEra(g.clock.y, g.clock.m);
       if (CM.Folks) CM.Folks.restore(g, s.folks);
       g.congRef = Game.unpackCong(s.congRef);
-      g.city = new CM.City();
+      g.city = new CM.City(); CM.StationPolicy?.init(g,s.stationPolicy);
       yield* g.city.generateGen(g.seed, CFG.START.y, { deferGraphs: true, deferRoads: true });
       yield* g.city.restoreGen(s.city, g.clock.y);
       if (s.pendDemolish) for (const dm of s.pendDemolish) g.city.demolish(dm.c, dm.frac);
@@ -1796,6 +1806,10 @@
       g.noTasks = !!s.noTasks && g.mode === 'free';
       dateLegacyLinks(s);
       g.net = s.net;
+      if(CM.StationPolicy)for(const st of Object.values(g.net.stations||{})){
+        const k=st?.equipment;
+        if(k&&(![k.g,k.v,k.d].every(n=>[0,1,2].includes(n))||![0,1].includes(k.l)))delete st.equipment;
+      }
       const repairedRail = CM.Takeover?.repairAlignments?.(g.net);
       g.tasks = CM.Tasks.restore(s.tasks);
       M.pruneLinks(g.net);
@@ -1813,6 +1827,7 @@
       }
       // 先设置存档年份，再构建一次需求，避免构造器按开局年完整求一遍后立即丢弃。
       g.econ = CM.Economy.restore(s.econ, g.clock);
+      g.econ.stationPolicy = g.stationPolicy;
       const repairedLedger = g.econ.cur !== s.econ.cur;
       if (s.mapUpgrade?.guangfoSource) g.econ.restoreOpeningGrant(g.clock);
       if (CM.Guangfo) g.econ.restoreCityAccounts(s.econ.cityAccounts, s.mapUpgrade?.guangfoSource);
