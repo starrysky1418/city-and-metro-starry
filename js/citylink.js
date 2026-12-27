@@ -15,12 +15,38 @@
     return { x: (a[0] - P.lon0) * P.kx, y: (P.lat0 - a[1]) * P.ky };
   };
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const peerMaps = function (L) {
+    if (!L) return [];
+    const list = Array.isArray(L.maps) && L.maps.length ? L.maps.slice() : (L.map ? [L.map] : []);
+    if ((L.map === 'su2000' || L.map === 'su') && !list.includes('su2000')) list.push('su2000');
+    if ((L.map === 'su2000' || L.map === 'su') && !list.includes('su')) list.push('su');
+    return CM.MAPS ? list.filter(function (id, i) { return list.indexOf(id) === i && !!CM.MAPS[id]; }) : list;
+  };
+  const resolveFrontierPath = function (L) {
+    const f = L && L.frontier;
+    if (!f) return [];
+    if (Array.isArray(f.path) && f.path.length > 1) return f.path;
+    const maps = CM.MAPS || {};
+    for (const id of peerMaps(L)) {
+      const p = maps[id]?.data?.cityLink?.frontier?.path;
+      if (Array.isArray(p) && p.length > 1) return p;
+    }
+    for (const id of peerMaps(L)) {
+      const peerLink = maps[id]?.data?.cityLink;
+      if (!peerLink) continue;
+      for (const pid of peerMaps(peerLink)) {
+        const p = maps[pid]?.data?.cityLink?.frontier?.path;
+        if (Array.isArray(p) && p.length > 1) return p;
+      }
+    }
+    return [];
+  };
   let cache;
   function boundary() {
-    const f = frontier();
+    const L = info(), f = L && L.frontier;
     if (!f) return [];
     if (cache?.f !== f || cache.proj !== CM.GEO.proj) {
-      const path = f.path || CM.MAPS[info().map].data.cityLink?.frontier?.path || [];
+      const path = resolveFrontierPath(L);
       cache = { f, proj: CM.GEO.proj, points: path.map(project) };
     }
     return cache.points;
@@ -114,7 +140,7 @@
   function junctions(g) {
     return nodes(g.city, g.compiled, g.year()).map(f => {
       const s = g.model.facStats(f.id, 'avg');
-      return { f, open: true, link: true, paired: peers(g).some(p => p.ll[0] === f.intercity[0] && p.ll[1] === f.intercity[1]),
+      return { f, open: true, link: true, paired: peers(g).some(p => Math.abs(p.ll[0] - f.intercity[0]) < 1e-5 && Math.abs(p.ll[1] - f.intercity[1]) < 1e-5),
         riders: s ? s.innM + s.outM : 0, total: s ? s.inn + s.out : 0 };
     });
   }
@@ -154,22 +180,36 @@
       return { f: f, open: open, link: lk, fee: g.econ.cross[f.id] || 0, riders: s ? s.innM + s.outM : 0, total: s ? s.inn + s.out : 0 };
     });
   };
-  const connected = function (g) { if (frontier()) return nodes(g.city, g.compiled, g.year()).length > 0; const yr = g.year(); return facs(g).some(function (f) { return CM.Fac.active(f, yr, g.city) && !!CM.Fac.extLink(f, g); }); };
+  const connected = function (g) {
+    if (frontier()) {
+      const C = g.compiled, sites = nodes(g.city, C, g.year());
+      if (!sites.length) return false;
+      if (!g.model?.net || !CM.Development) return false;
+      const active = CM.Development.service(g);
+      return sites.some(f => {
+        const idx = C.sIndex.get(f.stationId);
+        return idx != null && C.stationRoutes[idx].some(r => active[r]);
+      });
+    }
+    const yr = g.year(); return facs(g).some(function (f) { return CM.Fac.active(f, yr, g.city) && !!CM.Fac.extLink(f, g); });
+  };
   // 当天的跨境附加费（元）：没接通的接驳口没有地铁乘客，自然是 0。每天都要算，不收费时不做任何查询
   const dayIncome = function (g, dt) {
     const c = g.econ.cross; let sum = 0;
     for (const id in c) { const s = c[id] > 0 ? g.model.facStats(id, dt) : null; if (s) sum += c[id] * (s.innM + s.outM); }
     return sum;
   };
-  // 对岸最新的存档：只看同一模式，备份不算
+  // 对岸最新的存档：只看同一模式，备份不算（支持同城多年代配对，如上海 ↔ 苏州 2000 / 苏州 2010）
   const latest = function (mode) {
     const L = info(); if (!L || !CM.Save) return null;
     // 经营失败后可以转为自由建造；同一进度的历史槽位可能属于不同模式。旧槽位缺少模式时沿用进度模式。
     let best = null;
-    for (const game of CM.Save.list(L.map)) {
-      for (const slot of game.slots) {
-        if (slot.kind === 'backup' || (slot.mode || game.mode) !== mode) continue;
-        if (!best || slot.savedAt > best.savedAt) best = slot;
+    for (const mapId of peerMaps(L)) {
+      for (const game of CM.Save.list(mapId)) {
+        for (const slot of game.slots) {
+          if (slot.kind === 'backup' || (slot.mode || game.mode) !== mode) continue;
+          if (!best || slot.savedAt > best.savedAt) best = Object.assign({}, slot, { mapId: slot.mapId || mapId });
+        }
       }
     }
     return best;
@@ -204,7 +244,11 @@
   const setVisible = function (on) { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* 存储不可用时只是记不住 */ } st.nv = -1; };
   // 对岸的格坐标换算到本图：经纬度为中介，只留碰到本图范围的部分
   const convert = function (pv, L, meta) {
-    const Pa = CM.MAPS[L.map].geo.proj, Pb = CM.GEO.proj, W = CFG.W, H = CFG.H;
+    const peerId = (meta && meta.mapId) || L.map;
+    const Pa = (CM.MAPS && CM.MAPS[peerId] && CM.MAPS[peerId].geo && CM.MAPS[peerId].geo.proj) || (CM.GEOS && CM.GEOS[peerId] && CM.GEOS[peerId].proj);
+    const Pb = CM.GEO && CM.GEO.proj;
+    if (!Pa || !Pb) return null;
+    const W = CFG.W, H = CFG.H;
     const tx = function (x) { return (Pa.lon0 + x / Pa.kx - Pb.lon0) * Pb.kx; }, ty = function (y) { return (Pb.lat0 - (Pa.lat0 - y / Pa.ky)) * Pb.ky; };
     const inside = function (x, y) { return x >= -2 && y >= -2 && x <= W + 2 && y <= H + 2; };
     const segs = [], dots = [];
@@ -279,7 +323,7 @@
     ctx.restore();
   };
   CM.CityLink = {
-    boundary, plan, nodes, peers, enabled, valid,
+    boundary, plan, nodes, peers, peerMaps, enabled, valid,
     info: info, gates: gates, connected: connected, dayIncome: dayIncome, latest: latest, modeName: modeName, switchTo: switchTo, at: at, hoverTip: hoverTip, offer: offer,
     draw: draw, clear: function () { st.g = null; st.nv = -1; st.ym = -1; clearPreview(); }, visible: visible, setVisible: setVisible, overlay: function () { return st.data; }, loading: function () { return !!st.loading; },
     // 附加费滑块的范围：跟票价滑块同一套，按当年物价放大

@@ -705,7 +705,99 @@
     return query ? geo.file + '?' + query : geo.file;
   };
   CM.geoReady = function (id) { const m = MAPS[id]; return !!(m && m.geo && (!m.geo.file || m.geo.water)); };
-  function requestGeo(m, retry) {
+  // 地图缓存与玩家档案分开，按产品和内容指纹隔离。缓存不可用时仍可走原来的带校验脚本。
+  const geoURLs = new Map();
+  const cacheName = 'city-metro-geo-v1-' + CFG.saves.prefix;
+  const canCache = isHttp && typeof fetch === 'function' && !!globalThis.crypto?.subtle &&
+    typeof AbortController === 'function' && typeof URL.createObjectURL === 'function';
+  const maxCached = 4;
+  let warm = null;
+
+  async function optionalCache(work) {
+    let timer;
+    try {
+      return await Promise.race([work(), new Promise(resolve => { timer = setTimeout(() => resolve(null), 1500); })]);
+    } catch (_) { return null; }
+    finally { clearTimeout(timer); }
+  }
+  async function remember(cache, url, blob) {
+    try {
+      await cache.put(url, new Response(blob));
+      const keys = await cache.keys();
+      const target = new URL(url, location.href);
+      const obsolete = keys.filter(k => new URL(k.url).pathname === target.pathname && k.url !== target.href);
+      const current = keys.filter(k => !obsolete.includes(k));
+      await Promise.all(obsolete.concat(current.slice(0, -maxCached)).map(k => cache.delete(k)));
+    } catch (_) { /* 低空间、隐私模式或 WebView 限制不会影响读档 */ }
+  }
+  async function verified(bytes, geo) {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return 'sha256-' + btoa(String.fromCharCode(...hash)) === geo.integrity;
+  }
+  async function downloadGeo(geo, signal, idle) {
+    const url = CM.geoAssetPath(geo);
+    const cache = await optionalCache(() => caches.open(cacheName));
+    if (cache) {
+      try {
+        const hit = await optionalCache(() => cache.match(url));
+        if (hit) {
+          const blob = await hit.blob();
+          if (await verified(await blob.arrayBuffer(), geo)) return blob;
+          await optionalCache(() => cache.delete(url));
+        }
+      } catch (_) { /* 缓存读取失败时直接联网 */ }
+    }
+    const response = await fetch(url, { signal, cache: 'force-cache', priority: idle ? 'low' : 'auto' });
+    if (!response.ok) throw Error(String(response.status));
+    // 下载的字节直接校验，避免 Blob 回读整张地图。
+    const bytes = await response.arrayBuffer();
+    if (!await verified(bytes, geo)) throw Error('地图校验失败');
+    const blob = new Blob([bytes], { type: 'text/javascript' });
+    if (cache) {
+      const saved = remember(cache, url, blob);
+      if (idle) await optionalCache(() => saved);
+    }
+    return blob;
+  }
+  // 空闲时最多预取最近存档的一座城市。预取只保存已校验的字节，不执行脚本或启动地块线程。
+  CM.prewarmLastMap = function () {
+    const net = navigator.connection;
+    if (!canCache || document.hidden || navigator.onLine === false || net?.saveData ||
+        net?.type === 'cellular' || /^(slow-2g|2g|3g)$/.test(net?.effectiveType) ||
+        CM.game || CM.isLoading() || !document.querySelector('.start-menu')) return;
+    const last = CM.Save.list()[0];
+    const id = last && CM.mapIdOf(last.map);
+    const geo = MAPS[id]?.geo;
+    if (!geo?.file || geoLoads[id] || CM.geoReady(id) || warm) return;
+    const controller = new AbortController();
+    const job = warm = { id, controller };
+    const timer = setTimeout(() => controller.abort(), 12000);
+    job.data = downloadGeo(geo, controller.signal, true).catch(() => null).finally(() => {
+      clearTimeout(timer);
+      if (warm === job) warm = null;
+    });
+  };
+  CM.geoWorkerPath = function (geo) {
+    return geoURLs.get(geo) || CM.geoAssetPath(geo).split('/').pop();
+  };
+  async function cachedGeo(m) {
+    if (!canCache || !m.geo.integrity) return requestGeo(m, false);
+    const geo = m.geo;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GEO_LOAD_TIMEOUT);
+    try {
+      const blob = (warm?.id === m.id && await warm.data) || await downloadGeo(geo, controller.signal, false);
+      const url = URL.createObjectURL(blob);
+      const full = await requestGeo(m, false, url);
+      if (full) { geoURLs.set(geo, url); return full; }
+      URL.revokeObjectURL(url);
+      // 仅允许同源脚本的宿主仍使用原始资源地址。
+      return requestGeo(m, false);
+    } catch (_) {
+      return null;
+    } finally { clearTimeout(timer); }
+  }
+  function requestGeo(m, retry, url) {
     const stub = m.geo;
     return new Promise(function (resolve) {
       const script = document.createElement('script');

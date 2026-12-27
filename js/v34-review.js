@@ -17,25 +17,35 @@
   const GOOD = { cover: '线网已经走到大多数市民身边', share: '地铁成了市民出行的主力', road: '高峰时道路依然比较顺畅', ops: '列车和车站的运力都跟得上', sat: '市民对交通很满意', fin: '票款和商业基本能撑起运营', goal: '定下的目标大多完成了' };
   const WEAK = { cover: '还有不少市民步行走不到地铁', share: '乘地铁的人还不够多，可以加密换乘、提高速度或调整票价', road: '高峰道路还很拥堵，主要走廊值得再加一条线', ops: '部分线路和车站长期拥挤，可以加车、升级车站或修平行线', sat: '市民还不太满意，通勤时间和拥挤是主要原因', fin: '运营收支和债务压力较大', goal: '不少任务没有完成' };
 
-  // ---------- 打分 ----------
+  // ---------- 打分（考核门槛随建城进度 prog ∈ [0, 1] 递增，到史料阶段结束时达到完整标准） ----------
   function compute(g) {
     const CFG = CM.CFG, m = g.model, D = m.daily || {}, E = g.econ, free = E.isFree(), C = g.compiled, net = g.net;
     const cover = D.coverage || 0, share = D.metroShare || 0, cong = D.congAM || D.cong || 1, crowd = D.crowdShare || 0, sat = E.sat || 0;
+    const startY = (CFG.START && CFG.START.y) || g.clock.y;
+    const endY = (CFG.growth && CFG.growth.histEnd) || (startY + 30);
+    const span = Math.max(10, endY - startY);
+    const elapsed = Math.max(0, (g.clock.y + (g.clock.m - 1) / 12) - startY);
+    const prog = clamp01(elapsed / span);
+    const curve = Math.pow(prog, 0.75);
+    const coverGoal = 0.25 + 0.50 * curve;
+    const shareRef = 0.05 + 0.08 * curve;
+    const congCeil = 1.95 - 0.15 * prog;
+    const recGoal = 0.55 + 0.45 * Math.pow(prog, 0.7);
     let km = 0; if (C && C.segs) C.segs.forEach(function (cs) { if (cs.g) km += cs.g.lenM / 1000; });
     let over = 0, nSt = 0; const sd = m.stDailyWk;
     if (C && sd) C.stations.forEach(function (s, i) { if (i < sd.peak.length) { nSt++; if (CM.Model.stRatio(sd, i, C) > 1) over++; } });
     const dims = [
-      { k: 'cover', name: '线网覆盖', w: 20, score: 100 * Math.pow(clamp01(cover / 0.75), 0.8), val: '步行 15 分钟可达地铁的人口 ' + Math.round(cover * 100) + '%' },
-      { k: 'share', name: '客运分担', w: 25, score: 100 * (1 - Math.exp(-share / 0.13)), val: '出行中乘地铁的比例 ' + (share * 100).toFixed(1) + '%' },
-      { k: 'road', name: '道路畅通', w: 13, score: 100 * clamp01((1.8 - cong) / 0.7), val: '早高峰拥堵指数 ' + cong.toFixed(2) },
+      { k: 'cover', name: '线网覆盖', w: 20, score: 100 * Math.pow(clamp01(cover / coverGoal), 0.8), val: '步行 15 分钟可达地铁的人口 ' + Math.round(cover * 100) + '%（当期基准 ' + Math.round(coverGoal * 100) + '%）' },
+      { k: 'share', name: '客运分担', w: 25, score: 100 * (1 - Math.exp(-share / shareRef)), val: '出行中乘地铁的比例 ' + (share * 100).toFixed(1) + '%' },
+      { k: 'road', name: '道路畅通', w: 13, score: 100 * clamp01((congCeil - cong) / 0.7), val: '早高峰拥堵指数 ' + cong.toFixed(2) },
       { k: 'ops', name: '运营质量', w: 10, score: 70 * (1 - clamp01(crowd / 0.22)) + 30 * (1 - clamp01((nSt ? over / nSt : 0) / 0.12)), val: '拥挤乘车占 ' + Math.round(crowd * 100) + '% · 超负荷车站 ' + over + ' 座' },
       { k: 'sat', name: '市民满意', w: 14, score: clamp01(sat / 100) * 100, val: '满意度 ' + Math.round(sat) + ' 分' },
     ];
     if (!free) {
       const L = E.ledger.slice(-12), Tk = CM.Tasks, rec = L.length && Tk ? L.reduce(function (a, r) { return a + Tk.recoveryOf(r); }, 0) / L.length : 0, income = L.reduce(function (a, r) { return a + (r.fare || 0) + (r.commerce || 0); }, 0), debt = E.debtTotal(), ratio = debt / Math.max(1, income);
       dims.push({ k: 'fin', name: '财政健康', w: 12, score: 60 * clamp01(rec) + 40 * (1 - clamp01(ratio / 12)) - (E.funds < 0 ? 15 : 0), val: '票款和商业覆盖运营 ' + Math.round(rec * 100) + '% · 负债 ', debt: debt });
-      const done = g.tasks.done.length, failed = g.tasks.failed.length;
-      dims.push({ k: 'goal', name: '目标达成', w: 6, score: done + failed ? 100 * done / (done + failed) : 50, val: '完成任务 ' + done + ' 项 · 未完成 ' + failed + ' 项' });
+      const done = CM.CityGoals?.count(g) ?? g.tasks.done.length, failed = g.tasks.failed.length;
+      dims.push({ k: 'goal', name: '目标达成', w: 6, score: done + failed ? 100 * done / (done + failed) : 50, val: '发展成果 ' + done + ' 项 · 未完成 ' + failed + ' 项' });
     }
     for (const d of dims) d.score = Math.round(U.clamp(d.score, 0, 100));
     const W = dims.reduce(function (a, d) { return a + d.w; }, 0), score = Math.round(dims.reduce(function (a, d) { return a + d.score * d.w; }, 0) / W), grade = gradeOf(score);
@@ -49,7 +59,7 @@
     const H = g.history.filter(function (r) { return r && r.m === 1; }), step = Math.max(1, Math.ceil(H.length / 40)), trend = [];
     for (let i = 0; i < H.length; i += step) trend.push([H[i].y, +(H[i].share || 0).toFixed(4)]);
     trend.push([g.clock.y, +share.toFixed(4)]);
-    return { paper: CM.NetMap && CM.NetMap.paper ? CM.NetMap.paper() : '#fff', id: g.id, map: g.mapId, city: CM.DATA.city || '', game: g.name || '', mode: E.mode, from: first ? first[0] : g.clock.y, at: [g.clock.y, g.clock.m], score: score, grade: grade, title: GRADE[grade].title, comment: comment, dims: dims.map(function (d) { return { k: d.k, name: d.name, score: d.score, val: d.val, debt: d.debt }; }), stats: stats, trend: trend, ver: CFG.GAME_VERSION, when: Date.now() };
+    return { paper: CM.NetMap && CM.NetMap.paper ? CM.NetMap.paper() : '#fff', id: g.id, map: g.mapId, city: CM.DATA.city || '', game: g.name || '', mode: E.mode, from: first ? first[0] : g.clock.y, at: [g.clock.y, g.clock.m], prog: +prog.toFixed(3), score: score, grade: grade, title: GRADE[grade].title, comment: comment, dims: dims.map(function (d) { return { k: d.k, name: d.name, score: d.score, val: d.val, debt: d.debt }; }), stats: stats, trend: trend, ver: CFG.GAME_VERSION, when: Date.now() };
   }
 
   // ---------- 卡片 ----------
@@ -232,20 +242,58 @@
   }, 900);
 
   // ---------- 查看 ----------
+  const hasAnyLine = function (g) {
+    if (!g || !g.net || !g.net.lines) return false;
+    for (const lid in g.net.lines) if (CM.Metro.lineTopo(g.net, lid).topo !== 'empty') return true;
+    return false;
+  };
   const Review = {
     compute: compute, due: dueNow,
     show: function (rec, onBack) { show(rec, rec.thumb || null, onBack, false); },
     poster: poster,
-    // 城市统计里的「城市总评」页：只有本局（本存档）的总评
+    // 城市统计里的「城市总评」页：支持随时查看与导出当前实时阶段总评（考核标准随建城进度增长）；进入模拟阶段后同时保留史料结项总评
     page: function (g, el) {
-      const rec = g && g.cityReview;
-      if (rec) {
-        const thumb = rec.thumb || null, exportBtn = h('button', { class: 'btn sm', onclick: function () { poster(rec, thumb, exportBtn); } }, ic('export', 14), h('span', { class: 'rv-export-t' }, '导出海报'));
-        el.appendChild(h('div', { class: 'rv-pagehead' }, h('div', { class: 'grow' }, h('h3', null, '本局总评 · ' + rec.city), h('small', { class: 'muted' }, rec.from + ' 年至 ' + rec.at[0] + ' 年 ' + rec.at[1] + ' 月')), exportBtn));
-        el.appendChild(body(rec, thumb));
-      } else {
-        el.appendChild(h('div', { class: 'rv-empty' }, ic('star', 28), h('b', null, '本局还没有总评'), h('small', null, g && g.tutorial ? '新手教程没有总评。' : '城市进入模拟阶段（' + (CM.CFG.growth.histEnd + 1) + ' 年 1 月）时会自动生成。')));
+      if (!g || g.tutorial) {
+        el.appendChild(h('div', { class: 'rv-empty' }, ic('star', 28), h('b', null, '新手教程没有城市总评'), h('small', null, '进入任意真实城市剧本即可随时查看与导出阶段总评。')));
+        return;
       }
+      const saved = g.cityReview || null;
+      const canLive = hasAnyLine(g);
+      if (!saved && !canLive) {
+        el.appendChild(h('div', { class: 'rv-empty' }, ic('star', 28), h('b', null, '尚未开通地铁线路'), h('small', null, '建成并开通第一条线路后，即可随时在这里查看并导出阶段城市总评（要求随发展进度逐步提高）。')));
+        return;
+      }
+      let mode = saved ? 'saved' : 'live';
+      const wrap = h('div');
+      el.appendChild(wrap);
+      const render = function () {
+        wrap.innerHTML = '';
+        const isLive = mode === 'live' || !saved;
+        const rec = isLive ? compute(g) : saved;
+        let liveThumb = isLive ? null : (saved.thumb || null);
+        const exportBtn = h('button', { class: 'btn sm primary', onclick: function () {
+          if (!isLive || liveThumb || !(CM.NetMap && CM.NetMap.snapshot)) { poster(rec, liveThumb, exportBtn); return; }
+          exportBtn.disabled = true;
+          const lbl = exportBtn.querySelector('.rv-export-t'); if (lbl) lbl.textContent = '正在生成…';
+          CM.NetMap.snapshot(1440).then(function (th) { liveThumb = th || null; poster(rec, liveThumb, exportBtn); }, function () { poster(rec, null, exportBtn); });
+        } }, ic('export', 14), h('span', { class: 'rv-export-t' }, '导出海报'));
+        const toggleBtn = saved && canLive ? h('button', { class: 'btn sm ghost', onclick: function () { mode = isLive ? 'saved' : 'live'; render(); } }, isLive ? '查看史料结项总评' : '查看当前实时总评') : null;
+        const sub = rec.from + ' 年至 ' + rec.at[0] + ' 年 ' + rec.at[1] + ' 月' + (isLive ? ' · 实时阶段总评（考核标准随时间增长，当前进度 ' + Math.round((rec.prog || 0) * 100) + '%）' : ' · 史料结项总评');
+        wrap.appendChild(h('div', { class: 'rv-pagehead' },
+          h('div', { class: 'grow' }, h('h3', null, (isLive ? '实时总评 · ' : '本局总评 · ') + rec.city), h('small', { class: 'muted' }, sub)),
+          toggleBtn, exportBtn));
+        const bodyEl = body(rec, liveThumb);
+        wrap.appendChild(bodyEl);
+        if (isLive && CM.NetMap && CM.NetMap.snapshot) {
+          CM.NetMap.snapshot(960).then(function (th) {
+            if (!th || !bodyEl.isConnected) return;
+            liveThumb = th;
+            const right = bodyEl.querySelector('.rv-right');
+            if (right && !right.querySelector('.rv-thumb')) right.insertBefore(h('div', { class: 'rv-thumb' }, h('img', { src: th, alt: '' })), right.firstChild);
+          }).catch(function () {});
+        }
+      };
+      render();
     },
   };
   CM.Review = Review;

@@ -25,10 +25,10 @@
       coverage: d.coverage || 0, stations: g.compiled.stations.length, crowd: d.crowdShare || 0,
     };
   }
-  function timeline(g) {
+  function timeline(g, whole) {
     let H = g.history.slice();
     H.push(liveRec(g));
-    if (range !== 'all') H = H.slice(-(+range) - 1);
+    if (!whole && range !== 'all') H = H.slice(-(+range) - 1);
     return H;
   }
   function recLabel(r) { return r.live ? '当前 · ' + r.y + '年' + r.m + '月' + r.d + '日' : r.y + '年' + r.m + '月'; }
@@ -323,7 +323,7 @@
 
   function pageFinance(g, el) {
     const P = pal(), E = g.econ;
-    const H = timeline(g);
+    const H = timeline(g, true);
     let rows = E.ledger.map(function (r) { return { lab: r.y + '年' + r.m + '月', x: (r.y % 100 < 10 ? '0' : '') + r.y % 100 + '.' + r.m, r: r }; });
     if (E.ledger.length > 36) {
       const by = new Map();
@@ -348,7 +348,7 @@
       if (C && sd) C.stations.forEach(function (s, k) {
         const st = g.net.stations[s.id]; if (!st || !st.tod || k >= sd.inn.length) return;
         const flow = sd.inn[k] + sd.out[k] + sd.xfer[k], hub = CM.Metro.isXfer(C, k);
-        dev.push({ name: st.name, lv: st.tod, flow: flow, hub: hub, month: (T.stationDaily(st.tod, flow, hub, g.clock.y, g) - T.stationCost(st.tod, g.clock.y, st.size, hub)) * 30.4 });
+        dev.push({ name: st.name, lv: st.tod, flow: flow, hub: hub, month: (T.stationDaily(st.tod, flow, hub, g.clock.y, g,st) - T.stationCost(st.tod, g.clock.y, st.size, hub)) * 30.4 });
       });
       dev.sort(function (a, b) { return b.month - a.month; });
       const L12 = E.ledger.slice(-12), sum = function (k) { return L12.reduce(function (a, r) { return a + (r[k] || 0); }, 0); };
@@ -393,12 +393,108 @@
     const rows = recs.map(function (r) { return { lab: r.y + ' 年' + (r.part ? '（' + r.n + ' 个月）' : '') + (r.sim ? ' · 模拟' : ''), x: String(r.y), r: r }; });
     const fcRow = { lab: fc.y + ' 年 · 预测', x: String(fc.y), r: null };
     const all = rows.concat([fcRow]);
-    cg.append(lineChart({ title: '地图范围 GDP', sub: '名义值按当年价格；实际值按 ' + base + ' 年价格（剔除价格变化）。最后一点为本年预测', icon: 'trend', labels: all, xs: all.map(function (o) { return o.x; }), tips: all.map(function (o) { return o.lab; }),
+    const yearsAll = rows.map(function (o) { return o.r.y; }).concat([fc.y]);
+    const gameNom = rows.map(function (o) { return o.r.nom; }).concat([fc.nom]);
+    const gameReal = rows.map(function (o) { return o.r.real; }).concat([fc.real]);
+    // 构造与本局同口径的历史参考 GDP 总量序列（若地图配了 histGdp 直接使用，否则从首年按历史实际增速与价格涨幅复利推算）
+    const buildHistGdp = function () {
+      const n = yearsAll.length;
+      if (!n || !c.ref) return { nom: new Array(n).fill(null), real: new Array(n).fill(null), hasAny: false };
+      const histNom = new Array(n).fill(null), histReal = new Array(n).fill(null);
+      let hasAny = false;
+      if (Array.isArray(c.histGdp) && c.histGdp.length) {
+        const yMin = c.histGdp[0][0], yMax = c.histGdp[c.histGdp.length - 1][0];
+        for (let i = 0; i < n; i++) {
+          const y = yearsAll[i];
+          if (y >= yMin && y <= yMax) {
+            histNom[i] = U.interp(c.histGdp, y);
+            const pRatio = gameNom[i] > 0 && gameReal[i] > 0 ? gameReal[i] / gameNom[i] : 1;
+            histReal[i] = histNom[i] * pRatio;
+            hasAny = true;
+          }
+        }
+        return { nom: histNom, real: histReal, hasAny: hasAny };
+      }
+      // 从首年（与本局同一起点）逐年按历史参考实际增速 refAt 复利推算同口径历史参考 GDP
+      histReal[0] = gameReal[0];
+      histNom[0] = gameNom[0];
+      let curReal = gameReal[0], curNom = gameNom[0], broken = false;
+      for (let i = 1; i < n; i++) {
+        const y = yearsAll[i], prevY = yearsAll[i - 1];
+        if (broken || y > (c.histEnd || 9999)) { broken = true; continue; }
+        let ok = true;
+        for (let yy = prevY + 1; yy <= y; yy++) {
+          const ref = CM.Macro.refAt(c, yy);
+          if (!ref) { ok = false; break; }
+          curReal *= (1 + ref.v);
+          const recY = recs.find(function (r) { return r.y === yy; });
+          const inflY = recY && recY.infl != null ? recY.infl : (yy === fc.y && fc.infl != null ? fc.infl : 0.02);
+          curNom *= (1 + ref.v) * (1 + inflY);
+        }
+        if (!ok) { broken = true; continue; }
+        histReal[i] = curReal;
+        histNom[i] = curNom;
+        hasAny = true;
+      }
+      return { nom: histNom, real: histReal, hasAny: hasAny };
+    };
+    const openGdpCompare = function () {
+      const ui = CM.ui; if (!ui || !ui.openScreen) return;
+      const hist = buildHistGdp();
+      let mode = 'nom';
+      const wrap = h('div');
+      const render = function () {
+        wrap.replaceChildren();
+        const isNom = mode === 'nom';
+        const gArr = isNom ? gameNom : gameReal;
+        const hArr = isNom ? hist.nom : hist.real;
+        const bar = h('div', { class: 'row', style: { gap: '8px', marginBottom: '10px', flexWrap: 'wrap', alignItems: 'center' } },
+          h('div', { class: 'seg-ctl sm' },
+            h('button', { class: isNom ? 'on' : '', onclick: function () { mode = 'nom'; render(); } }, '名义 GDP（当年价格）'),
+            h('button', { class: !isNom ? 'on' : '', onclick: function () { mode = 'real'; render(); } }, '实际 GDP（' + base + ' 年不变价）')),
+          h('span', { class: 'tiny muted grow' }, c.ref ? '历史参考线按首年同口径起步，结合「' + c.ref.label + '」逐年复利推算；超出历史参考年份自动断开' : '本地图暂无历史 GDP 参考序列'));
+        wrap.appendChild(bar);
+        const series = [{ name: isNom ? '本局名义 GDP' : '本局实际 GDP', color: P[0], vals: gArr.map(cv) }];
+        if (hist.hasAny) series.push({ name: isNom ? '历史参考名义 GDP' : '历史参考实际 GDP', color: P[1], vals: hArr.map(cv) });
+        wrap.appendChild(lineChart({
+          title: (isNom ? '名义 GDP' : '实际 GDP') + '：本局 vs 历史参考',
+          sub: '悬停可查看任意年份本局与历史参考精确数值（最后一点为本年预测）',
+          icon: 'trend', wide: true, labels: all, xs: all.map(function (o) { return o.x; }), tips: all.map(function (o) { return o.lab; }),
+          series: series,
+          fmt: function (v) { return big(v * DV()); },
+          axisFmt: function (v) { return v >= 1e8 ? (v / 1e8).toFixed(1) + '万亿' : (v / 1e4).toFixed(0) + '亿'; },
+          empty: '至少需要两个年度的记录才能绘制对比折线图。',
+        }));
+        const tbl = h('table', { class: 'tbl', style: { marginTop: '10px' } },
+          h('tr', null, h('th', null, '年份'), h('th', null, '本局 GDP'), h('th', null, '历史参考 GDP'), h('th', null, '差额')));
+        for (let i = yearsAll.length - 1; i >= 0; i--) {
+          const gv = gArr[i], hv = hArr[i], diff = hv != null && hv > 0 ? (gv - hv) / hv : null;
+          tbl.appendChild(h('tr', { class: i === yearsAll.length - 1 ? 'fc' : '' },
+            h('td', null, yearsAll[i] + ' 年' + (i === yearsAll.length - 1 ? '（预测）' : '')),
+            h('td', { class: 'num' }, big(gv)),
+            h('td', { class: 'num muted' }, hv != null ? big(hv) : '—'),
+            h('td', { class: 'num ' + (diff == null ? 'muted' : (diff >= 0 ? 'good' : 'bad')) }, diff == null ? '—' : ((diff >= 0 ? '+' : '') + (diff * 100).toFixed(1) + '%'))));
+        }
+        wrap.appendChild(h('div', { class: 'tbl-wrap', style: { maxHeight: '220px', overflowY: 'auto', marginTop: '8px' } }, tbl));
+      };
+      render();
+      ui.openScreen(h('div', { class: 'card wide' }, ui.cardHead('trend', 'b-violet', 'GDP 详细数据对比（本局 vs 历史参考）'), wrap), function () { ui.closeScreen(); });
+    };
+    const gdpCard = lineChart({ title: '地图范围 GDP', sub: '名义值按当年价格；实际值按 ' + base + ' 年价格（剔除价格变化）。最后一点为本年预测', icon: 'trend', labels: all, xs: all.map(function (o) { return o.x; }), tips: all.map(function (o) { return o.lab; }),
       series: [{ name: '名义 GDP', color: P[0], vals: rows.map(function (o) { return cv(o.r.nom); }).concat([cv(fc.nom)]) }, { name: '实际 GDP（' + base + ' 年价格）', color: P[2], vals: rows.map(function (o) { return cv(o.r.real); }).concat([cv(fc.real)]) }],
-      fmt: function (v) { return big(v * DV()); }, axisFmt: function (v) { return v >= 1e8 ? (v / 1e8).toFixed(1) + '万亿' : (v / 1e4).toFixed(0) + '亿'; }, empty: '至少需要两个年度的记录。' }));
+      fmt: function (v) { return big(v * DV()); }, axisFmt: function (v) { return v >= 1e8 ? (v / 1e8).toFixed(1) + '万亿' : (v / 1e4).toFixed(0) + '亿'; }, empty: '至少需要两个年度的记录。' });
     const items = recs.map(function (r) { return { lab: r.y + ' 年', x: String(r.y), v: r.growth == null ? null : r.growth, ref: CM.Macro.refAt(c, r.y) }; });
     items.push({ lab: fc.y + ' 年（预测，不含尚未发生的事件）', x: String(fc.y), v: fc.growth, fc: true, ref: CM.Macro.refAt(c, fc.y) });
-    cg.append(growthChart({ title: '实际增长率', sub: '柱：本局地图范围的游戏结果（虚线柱为本年预测）' + (c.ref ? '；橙色：' + c.ref.label + '（全国 / 地区口径的近似参考，菱形为当年值，虚线为时期平均）' : ''), icon: 'chart', items: items, refLabel: c.ref ? c.ref.label : null, wide: false }));
+    const grCard = growthChart({ title: '实际增长率', sub: '柱：本局地图范围的游戏结果（虚线柱为本年预测）' + (c.ref ? '；橙色：' + c.ref.label + '（全国 / 地区口径的近似参考，菱形为当年值，虚线为时期平均）。点击下方按钮查看本局与历史 GDP 总量折线对比' : ''), icon: 'chart', items: items, refLabel: c.ref ? c.ref.label : null, wide: false });
+    const addCompareBtn = function (card) {
+      const btn = h('button', { class: 'btn sm ghost', style: { marginTop: '6px' }, onclick: function (e) { e.stopPropagation(); openGdpCompare(); } }, CM.icon('trend', 14), '查看本局 vs 历史 GDP 总量折线图');
+      card.appendChild(h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, btn));
+      card.style.cursor = 'pointer';
+      card.addEventListener('click', function () { openGdpCompare(); });
+    };
+    addCompareBtn(gdpCard);
+    addCompareBtn(grCard);
+    cg.append(gdpCard, grCard);
     const anyGrant = !free && g.econ.ledger.length;
     const byY = {};
     for (const r of g.econ.ledger) byY[r.y] = (byY[r.y] || 0) + (r.grant || 0);
@@ -731,6 +827,7 @@
     }
     const b = tabBtns[tab];
     if (!b || !b.offsetWidth) return;
+    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (instant) tabInd.style.transition = 'none';
     tabInd.style.width = b.offsetWidth + 'px'; tabInd.style.transform = 'translateX(' + b.offsetLeft + 'px)';
     tabInd.classList.add('ready');
@@ -741,6 +838,19 @@
     charts = [];
     if (!PAGES[tab]) tab = 'overview';
     const page = h('div', { class: 'stats-page' + (swap ? ' swap-in' : '') });
+    // 只改变历史趋势图。当前线站排行和年度收支保持原来的统计口径。
+    if (tab === 'overview' || tab === 'traffic') {
+      const en = CM.I18n?.get() === 'en';
+      const period = h('div', { class: 'seg-ctl sm', role: 'group', 'aria-label': en ? 'Trend period' : '趋势范围' });
+      for (const [k, title] of [['12', en ? '1 year' : '近 1 年'], ['36', en ? '3 years' : '近 3 年'], ['60', en ? '5 years' : '近 5 年'], ['all', en ? 'All' : '全部']]) {
+        period.appendChild(h('button', { class: k === range ? 'on' : '', 'aria-pressed': String(k === range), onclick: () => {
+          if (range === k) return;
+          range = k; renderBody(g, false, true);
+          body.querySelector('.ws-period .on')?.focus({ preventScroll: true });
+        } }, title));
+      }
+      page.appendChild(h('div', { class: 'ws-period' }, h('b', null, CM.icon('trend', 16), en ? 'Trend' : '历史趋势'), period));
+    }
     PAGES[tab](g, page);
     page.appendChild(h('div', { class: 'tiny muted stats-note' }, NOTES[tab] || NOTES._));
     const st = keepScroll ? body.scrollTop : 0;

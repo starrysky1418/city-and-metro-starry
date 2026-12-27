@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>城市与地铁 · Starry 社区版 2.3</title>
+  <title>城市与地铁 · Starry 社区版 2.4</title>
   <meta name="author" content="VinsonFung">
   <meta name="copyright" content="Copyright © 2026 VinsonFung. Non-commercial use only. All rights reserved.">
   <meta name="description" content="城市与地铁 v3.4：3D 单人地铁规划与城市经营游戏，有青岛、成都、广州—佛山、北京、上海等二十个真实城市剧本和青湾教程。支持简体中文、繁体中文和英语，桌面与手机均可游玩。">
@@ -61,6 +61,12 @@
   </div>
   <template id="startup">
   <link rel="stylesheet" href="css/v34-style.css">
+  <link rel="stylesheet" href="css/development.css">
+  <link rel="stylesheet" href="css/mobility.css">
+  <link rel="stylesheet" href="css/screens.css">
+  <link rel="stylesheet" href="css/map-shell.css">
+  <link rel="stylesheet" href="css/layers.css">
+  <link rel="stylesheet" href="css/station-studio.css">
   <script src="js/v34-util.js"></script>
   <script src="js/vendor/opencc/cn2t.js"></script>
   <script src="js/vendor/pinyin/pinyin-pro.js"></script>
@@ -117,6 +123,8 @@
   <script src="js/v34-data_cd.js"></script>
   <script src="js/v34-geo_qd.js" type="application/city-metro-geo"></script>
   <script src="js/v34-data_qd.js"></script>
+  <script src="js/geo_mz.js" type="application/city-metro-geo"></script>
+  <script src="js/data_mz.js"></script>
   <script src="js/geo_su.js" type="application/city-metro-geo"></script>
   <script src="js/data_su.js"></script>
   <script src="js/geo_se.js" type="application/city-metro-geo"></script>
@@ -137,23 +145,35 @@
   <script src="js/eventfx.js"></script>
   <script src="js/v34-data_eras.js"></script>
   <script src="js/v34-facility.js"></script>
+  <script src="js/lifemap-cn.js"></script>
+  <script src="js/lifemap-east.js"></script>
+  <script src="js/lifemap-west.js"></script>
+  <script src="js/life.js"></script>
   <script src="js/v34-eras.js"></script>
   <script src="js/v34-city.js"></script>
   <script src="js/v34-metro.js"></script>
+  <script src="js/station-design.js"></script>
+  <script src="js/station-flow.js"></script>
   <script src="js/line-naming.js"></script>
   <script src="js/noise.js"></script>
   <script src="js/road-kernel.js"></script>
+  <script src="js/mobility.js"></script>
   <script src="js/v34-sim.js"></script>
   <script src="js/v34-bgnet.js"></script>
   <script src="js/v34-economy.js"></script>
   <script src="js/guangfo.js"></script>
   <script src="js/v34-taskplans.js"></script>
+  <script src="js/starry-city-stories.js"></script>
   <script src="js/v34-macro.js"></script>
   <script src="js/rail-concessions.js"></script>
   <script src="js/development.js"></script>
   <script src="js/citylink.js"></script>
   <script src="js/simplan.js"></script>
   <script src="js/v34-game.js"></script>
+  <script src="js/urban.js"></script>
+  <script src="js/development-needs.js"></script>
+  <script src="js/development-stories.js"></script>
+  <script src="js/city-goals.js"></script>
   <script src="js/v34-milestones.js"></script>
   <script src="js/v34-sim-stamp.js"></script>
   <script src="js/v34-traffic-cache.js"></script>
@@ -182,6 +202,7 @@
   <script src="js/groundgl.js"></script>
   <script src="js/buildings.js"></script>
   <script src="js/v34-render.js"></script>
+  <script src="js/analysis.js"></script>
   <script src="js/v34-scenery.js"></script>
   <script src="js/v34-agents.js"></script>
   <script src="js/ferry-model.js"></script>
@@ -197,6 +218,8 @@
   <script src="js/v34-screens.js"></script>
   <script src="js/v34-sketch.js"></script>
   <script src="js/v34-pages.js"></script>
+  <script src="js/development-ui.js"></script>
+  <script src="js/mobility-ui.js"></script>
   <script src="js/v34-corp.js"></script>
   <script src="js/v34-fleet.js"></script>
   <script src="js/v34-impact.js"></script>
@@ -217,6 +240,15 @@
   <script src="js/v34-v22-ui.js"></script>
   
   <script src="js/menubg.js"></script>
+  <script src="js/workspace-ui.js"></script>
+  <script src="js/layers.js"></script>
+  <script src="js/map-shell.js"></script>
+  <script src="js/station-context.js"></script>
+  <script src="js/station-cut.js"></script>
+  <script src="js/station-approaches.js"></script>
+  <script src="js/station-scene.js"></script>
+  <script src="js/station-preview.js"></script>
+  <script src="js/station-studio.js"></script>
   <script src="js/v34-main.js"></script>
   </template>
   <script>
@@ -236,8 +268,9 @@
     label.textContent = msg('正在加载游戏资源…','正在載入遊戲資源…','Loading game resources…');
     retry.textContent = msg('重新加载','重新載入','Reload');
     retry.onclick = () => location.reload();
+    const styles = [...source.querySelectorAll('link[rel="stylesheet"]')];
     let count = 0, stopped = false, timer;
-    const total = files.length + 2; // 脚本、样式表、菜单就绪
+    const total = files.length + styles.length + 1; // 脚本、全部样式表、菜单就绪
     function fail(name) {
       if (stopped) return;
       stopped = true; clearTimeout(timer);
@@ -266,15 +299,16 @@
     window.addEventListener('metro-ready',loaded,{once:true});
     window.addEventListener('metro-failed',() => fail(''),{once:true});
     guard();
-    const style = source.querySelector('link');
-    const sheet = document.createElement('link');
-    sheet.rel = 'stylesheet'; sheet.href = style.getAttribute('href');
-    sheet.onerror = () => fail(sheet.href);
     const main = files.pop();
-    let styled = false, scriptsReady = false;
+    let stylesLeft = styles.length, styled = !stylesLeft, scriptsReady = false;
     const start = () => { if (!stopped && styled && scriptsReady) load(main); };
-    sheet.onload = () => { styled = true; loaded(); start(); };
-    document.head.appendChild(sheet);
+    styles.forEach(style => {
+      const sheet = document.createElement('link');
+      sheet.rel = 'stylesheet'; sheet.href = style.getAttribute('href');
+      sheet.onerror = () => fail(sheet.href);
+      sheet.onload = () => { loaded(); if (--stylesLeft === 0) { styled = true; start(); } };
+      document.head.appendChild(sheet);
+    });
     function load(node) {
       const script = document.createElement('script');
       script.async = false;

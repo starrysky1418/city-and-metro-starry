@@ -61,10 +61,12 @@
     const PLN = { S: 'M', M: 'L' };
     const plat = function (s) { const nx = PLN[M.platLen(s)]; return nx ? (M.stationCost(s.type, s.size, y, nx) - M.stationCost(s.type, s.size, y, M.platLen(s))) * 1.2 : 0; };
     if (x.kind === 'station') {
-      const s = g.net.stations[x.id]; if (!s) return { ok: false, text: '车站已不存在' };
+      const s = (g.draft?.net||g.net).stations[x.id]; if (!s) return { ok: false, text: '车站已不存在' };
       const m = g.model, C = m.net && m.net.C, k = C ? C.sIndex.get(s.id) : undefined, bn = k !== undefined ? CM.Model.stBottleneck(m.stDailyWk || m.stDaily, k, C) : null, kind = bn ? bn.worst.kind : 'gate';
       if (kind === 'plat') {
         if (PLN[M.platLen(s)]) return { ok: true, steps: [{ type: 'plat', ids: [s.id] }], cost: plat(s), text: '加长站台' };
+        if(s.xp)return {ok:false,text:CM.I18n?.get?.()==='en'?'Keep the shared platform. Adjust the layout in Design station.':'同台换乘需保留双岛，建议在「设计车站」中调整布局'};
+        if(s.design?.platforms?.some(q=>q.track==='passing'))return {ok:false,text:CM.I18n?.get?.()==='en'?'Keep the passing tracks. Run an express service or add a parallel line.':'越行站须保留双岛四线，可加开快车或增建平行线路分流'};
         if (M.platForm(s) !== 'spanish') return { ok: true, steps: [{ type: 'form', ids: [s.id] }], cost: M.stationCost(s.type, s.size, y, M.platLen(s)) * (0.1 + Math.max(0, M.pfCostK('spanish', s.type) - M.pfCostK(M.platForm(s), s.type))) * 1.2, text: '站台改为一岛两侧' };
         return { ok: false, text: '站台已最长、已是一岛两侧：需要分流，例如修平行线路' };
       }
@@ -87,8 +89,8 @@
       }
       if (use.length) { steps.push({ type: 'move', ids: use, line: lid, svc: s.id }); moved += use.length; }
       if (short > 0) {
-        const m = F.recommend(g.mapId, y, s.rt.kmh, sys);
-        if (!F.available(g.mapId, y, sys).includes(m) || m.kmh < need) return { ok: false, text: '当前没有符合本线制式与速度要求的车型' };
+        const m = F.purchaseFor(g, s.rt) || F.recommend(g.mapId, y, s.rt.kmh, sys);
+        if (!m || !F.available(g.mapId, y, sys).includes(m) || m.kmh < need) return { ok: false, text: '当前没有符合本线制式与速度要求的车型' };
         const cars = Math.min(s.rt.cars, m.max), each = F.price(g, m, cars, y);
         steps.push({ type: 'buy', line: lid, svc: s.id, model: m.id, cars: cars, n: short, name: F.shortOf(m) });
         cost += each * short; bought += short;
@@ -96,16 +98,32 @@
     }
     if (moved) parts.push('调入闲置列车 ' + moved + ' 列');
     if (bought) parts.push('购买列车 ' + bought + ' 列');
-    // 列车够用仍过载：频率已到上限，只能靠加长编组（加长限制编组的车站的站台，v3.7 起不用扩站厅）
+    // 列车够用仍过载：频率已到上限，先加长限制编组的站台；若已是全线最长编组，则检查是否可升级信号系统（CBTC / GoA4）提高发车上限
     if (!moved && !bought) {
       const C = g.compiled, rts = C.routes.filter(function (r) { return r.lineId === lid && !r.svc; }), SY = M.sysOf(L), CB = SY && SY.carsBySize || CFG.metro.carsBySize, top = CB.L || 8, min = rts.reduce(function (a, r) { return Math.min(a, r.cars); }, top);
       if (min < top) {
-        const ids = []; for (const r of rts) if (r.cars === min) for (const sid of r.stIds) { const s = g.net.stations[sid]; if (s && CB[M.platLen(s)] === min && ids.indexOf(sid) < 0) ids.push(sid); }
+        const ids = []; for (const r of rts) if (r.cars === min) for (const sid of r.stIds) { const s = g.net.stations[sid]; if (s && CB[M.platLen(s,lid)] === min && ids.indexOf(sid) < 0) ids.push(sid); }
         for (const sid of ids) cost += plat(g.net.stations[sid]);
         steps.push({ type: 'plat', ids: ids }); parts.push('加长 ' + ids.length + ' 座车站的站台以加长编组');
+      } else if (M.signalGrade && M.signalOpen && CFG.metro.signalGrades) {
+        const curSig = M.signalGrade(L);
+        const nextSig = CFG.metro.signalGrades.find(function (sg) { return sg.fMax > curSig.fMax && M.signalOpen(g, sg.id).ok; });
+        if (nextSig) {
+          const ci = CM.Economy ? CM.Economy.costIdx(y) : 1;
+          let sigCost = 0;
+          if (nextSig.track > curSig.track) {
+            for (const seg of M.lineSegs(g.net, lid)) {
+              const gm = M.segGeom(g.net, seg, g.city);
+              sigCost += gm.lenM / 1000 * CFG.cost.trackPerKm[seg.type] * (nextSig.track - curSig.track) * ci;
+            }
+          }
+          cost += sigCost;
+          steps.push({ type: 'signal', line: lid, signal: nextSig.id });
+          parts.push('升级信号为「' + nextSig.name + '」（上限 ' + nextSig.fMax + ' 列/时）');
+        }
       }
     }
-    if (!steps.length) return { ok: false, text: '发车频率与编组都到上限：需要分流，例如修平行线路或加开交路' };
+    if (!steps.length) return { ok: false, text: '发车频率、信号与编组都已到上限：需要分流，例如修平行线路或调整交路' };
     return { ok: true, steps: steps, cost: cost, text: parts.join('，') };
   };
   A.affordable = function (g, plan) { return g.econ.isFree() || g.econ.canAffordBuild(plan.cost); };
@@ -118,9 +136,15 @@
       if (st.type === 'auto') F.setMode(g, st.line, 'auto');
       else if (st.type === 'move') F.move(g, st.ids, st.line, st.svc);
       else if (st.type === 'buy') { const r = F.buy(g, st.line, st.svc, st.model, st.cars, st.n); if (r.error) return r; }
+      else if (st.type === 'signal') {
+        const had = !!g.draft, r = g.edit(function (n) { const l = n.lines[st.line]; if (l) l.signal = st.signal; });
+        if (r.error) return r;
+        if (had) drafted = true;
+        else { const c = g.canConfirm(); if (c.ok) g.confirmDraft(); else drafted = true; }
+      }
       else if (st.type === 'hall' || st.type === 'plat' || st.type === 'form' || st.type === 'upgrade') {
         const PLN = { S: 'M', M: 'L' };
-        const had = !!g.draft, r = g.edit(function (n) { for (const id of st.ids) { const s = n.stations[id]; if (!s) continue; if (st.type === 'plat') { if (PLN[M.platLen(s)]) M.setPlatLen(s, PLN[M.platLen(s)]); } else if (st.type === 'form') s.pf = 'spanish'; else if (sizeNext[s.size]) M.setHall(s, sizeNext[s.size]); } });
+        const had = !!g.draft, r = g.edit(function (n) { for (const id of st.ids) { const s = n.stations[id]; if (!s) continue; if (st.type === 'plat') { const pl=PLN[M.platLen(s,st.line)]; if(pl)M.setPlatLen(s,pl,st.line||s.design?.platforms[0]?.lid); } else if (st.type === 'form') { if(s.xp)continue;if(!s.design)s.pf='spanish'; else if(!s.design.platforms.some(q=>q.track==='passing'))s.design.platforms[0].pf=s.pf='spanish'; } else if (sizeNext[s.size]) M.setHall(s, sizeNext[s.size]); } });
         if (r.error) return r;
         if (had) drafted = true;
         else { const c = g.canConfirm(); if (c.ok) g.confirmDraft(); else drafted = true; }
@@ -409,7 +433,7 @@
     const g = this.g(); if (!g) return;
     if (this.opsApp) { if (view) this.opsApp.go(view, id); else this.opsApp.close(); return; }
     const self = this, reduce = CM.Settings.reducedMotion(), F = CM.Fleet, I18 = function (el) { if (CM.I18n) CM.I18n.localize(el); return el; };
-    const st = { root: 'home', view: 'home', id: null, hist: [], page: 0, f: { lines: 'all', stations: 'all' }, q: { lines: '', stations: '' }, tab: { line: 'info', station: 'info', fare: 'fare' }, lineF: 'all', sel: new Set(), batch: false, ask: 0, metric: {}, sort: { lines: ['ord', 1], stations: ['flow', -1], stops: ['n', 1], finL: ['net', 1], finS: ['net', 1] } };
+    const st = { root: 'home', view: 'home', id: null, hist: [], page: 0, f: { lines: 'all', stations: 'all' }, q: { lines: '', stations: '' }, tab: { line: 'info', station: 'info', fare: 'fare' }, lineF: 'all', sizeF: 'all', platF: 'all', pfF: 'all', typeF: 'all', passF: 'all', sel: new Set(), batch: false, ask: 0, metric: {}, sort: { lines: ['ord', 1], stations: ['flow', -1], stops: ['n', 1], finL: ['net', 1], finS: ['net', 1] } };
     let closing = false, endGateHold = null, refreshAfterEdit = false, refreshTimer = 0, editPointer = null;
     const back = h('div', { class: 'mc-back', onclick: function () { close(); } });
     const app = h('div', { class: 'mc-app', role: 'dialog', 'aria-modal': 'true', 'aria-label': '地铁芯 · 线网管理系统', tabindex: '-1' });
@@ -453,7 +477,12 @@
     const stateEl = h('div', { class: 'mc-state' });
     const count = function (b, n, alert) { const e = b.querySelector('em'); e.textContent = n ? String(n) : ''; e.className = alert ? 'alert' : ''; e.style.display = n ? '' : 'none'; };
     const drawRail = function () {
-      for (const k in navs) navs[k].classList.toggle('on', st.root === k);
+      for (const k in navs) {
+        const active = st.root === k, btn = navs[k];
+        if (active && !btn.classList.contains('on')) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        btn.classList.toggle('on', active);
+        btn.setAttribute('aria-current', active ? 'page' : 'false');
+      }
       const al = A.active(g).length;
       count(navs.home, al, true); count(navs.lines, Object.keys(g.net.lines).length); count(navs.stations, Object.keys(g.net.stations).filter(function (sid) { return !g.net.stations[sid].v; }).length);
       if (navs.fleet) count(navs.fleet, g.fleet.trains.length);
@@ -680,9 +709,9 @@
       const need = rows.reduce(function (a, r) { return a + r.need; }, 0), avail = rows.reduce(function (a, r) { return a + r.avail; }, 0), on = CM.Settings.get('opsPop') !== false;
       const hist = g.history, hl = hist[hist.length - 1], hp = hist.length > 1 ? hist[hist.length - 2] : null;
       const kpis = h('div', { class: 'mc-kpis' },
-        kpi('日客运量', d.metro ? U.fmtPeople(d.metro) : '—', hp ? deltaEl(hl.riders, hp.riders, true) : '人次（周平均）'),
-        kpi('地铁分担率', d.metroShare != null ? U.fmtPct(d.metroShare, 1) : '—', hp ? deltaEl(hl.share, hp.share, true) : '全部出行'),
-        kpi('满意度', String(Math.round(g.econ.sat)), hp ? deltaEl(hl.sat, hp.sat, true) : '满分 100'),
+        kpi('日客运量', d.metro != null ? U.fmtPeople(d.metro) : '—', hp ? deltaEl(hl.riders, hp.riders, true) : '人次（周平均）', '', function () { close(() => CM.Stats.open(self, 'overview')); }),
+        kpi('地铁分担率', d.metroShare != null ? U.fmtPct(d.metroShare, 1) : '—', hp ? deltaEl(hl.share, hp.share, true) : '全部出行', '', function () { close(() => CM.Stats.open(self, 'traffic')); }),
+        kpi('满意度', String(Math.round(g.econ.sat)), hp ? deltaEl(hl.sat, hp.sat, true) : '满分 100', '', function () { close(() => self.openVoicesApp('sat')); }),
         kpi('线路', String(rows.length), U.fmtNum(km, 1) + ' km', '', function () { setRoot('lines'); }),
         kpi('车站', String(srows.length), srows.filter(function (r) { return r.lines.length > 1; }).length + ' 座换乘', '', function () { setRoot('stations'); }),
         g.fleet ? kpi('列车', String(fl.length), '配属 ' + avail + ' / 需要 ' + need, need > avail ? 'warn' : '', function () { setRoot('fleet'); }) : null);
@@ -792,8 +821,10 @@
         const routes = mnet ? mnet.C.routes.map(function (r, i) { return [r, i]; }).filter(function (a) { return a[0].lineId === lid; }) : [];
         if (routes.length) nodes.push(h('section', { class: 'mc-card' }, cardHead('早高峰各区段满载率', '工作日早高峰 · 任务和排行用的都是这组数据'), h('div', { class: 'mc-pad' }, self.crowdTable(lid, 12))));
         for (const it of routes) {
-          const f = g.model.freqAt(it[1], W);
-          nodes.push(h('section', { class: 'mc-card' }, cardHead(it[0].label, f > 0.05 ? '间隔 ' + U.fmtNum(60 / f, 1) + ' 分钟 · 周转 ' + Math.round(it[0].cycleSec / 60) + ' 分钟' : '当前无列车运行'), h('div', { class: 'mc-pad' }, self.loadChart(it[0], it[1], W))));
+          const f = g.model.freqAt(it[1], W), rt=it[0];
+          let cycle=rt.cycleSec;
+          if(rt.passingStops)for(const p of rt.passingStops)if(!p.routes.some(i=>g.model.freqAt(i,W)>0))cycle+=p.sec*(rt.loop?1:2);
+          nodes.push(h('section', { class: 'mc-card' }, cardHead(it[0].label, f > 0.05 ? '间隔 ' + U.fmtNum(60 / f, 1) + ' 分钟 · 周转 ' + U.fmtNum(cycle/60,1) + ' 分钟' : '当前无列车运行'), h('div', { class: 'mc-pad' }, self.loadChart(it[0], it[1], W))));
         }
         if (!routes.length) nodes.push(h('section', { class: 'mc-card' }, empty('train', '还没有运营数据', '线路开通后在这里看各区段的客流。')));
       }
@@ -824,11 +855,27 @@
       if (st.lineF !== 'all' && !g.net.lines[st.lineF]) st.lineF = 'all';
       for (const sid of Array.from(st.sel)) if (!g.net.stations[sid]) st.sel.delete(sid);
       let list = [];
+      const sizes = M.sizeList(g.clock.y), mc = CFG.metro;
       const lineSel = CM.UI.dropdown({ cls: 'mc-sel', label: '按线路筛选', value: st.lineF, items: [['all', '全部线路']].concat(M.sortLineIds(g.net, Object.keys(g.net.lines)).map(function (lid) { return [lid, g.net.lines[lid].name, g.net.lines[lid]]; })) });
       lineSel.addEventListener('change', function () { st.lineF = lineSel.value; st.page = 0; fill(); });
+      const sizeSel = CM.UI.dropdown({ cls: 'mc-sel', label: '按站厅规模筛选', value: st.sizeF, items: [['all', '全部站厅']].concat(sizes.map(function (sz) { return [sz, mc.sizeName[sz] + '站厅']; })) });
+      sizeSel.addEventListener('change', function () { st.sizeF = sizeSel.value; st.page = 0; fill(); });
+      const platSel = CM.UI.dropdown({ cls: 'mc-sel', label: '按站台长度筛选', value: st.platF, items: [['all', '全部站台']].concat(M.PL_LIST.map(function (pl) { return [pl, mc.carsBySize[pl] + ' 节站台']; })) });
+      platSel.addEventListener('change', function () { st.platF = platSel.value; st.page = 0; fill(); });
+      const pfSel = CM.UI.dropdown({ cls: 'mc-sel', label: '按站台形式筛选', value: st.pfF, items: [['all', '全部形式']].concat(M.PF_LIST.map(function (pf) { return [pf, M.pfName[pf]]; })) });
+      pfSel.addEventListener('change', function () { st.pfF = pfSel.value; st.page = 0; fill(); });
+      const typeSel = CM.UI.dropdown({ cls: 'mc-sel', label: '按敷设方式筛选', value: st.typeF, items: [['all', '全部敷设'], ['underground', '地下站'], ['surface', '地面站'], ['elevated', '高架站']] });
+      typeSel.addEventListener('change', function () { st.typeF = typeSel.value; st.page = 0; fill(); });
+      const passSel = CM.UI.dropdown({ cls: 'mc-sel', label: '按越行线筛选', value: st.passF, items: [['all', '全部越行'], ['yes', '有越行线'], ['no', '无越行线']] });
+      passSel.addEventListener('change', function () { st.passF = passSel.value; st.page = 0; fill(); });
+      const resetFiltersBtn = h('button', { class: 'btn sm ghost', hidden: true, onclick: function () {
+        st.lineF = st.sizeF = st.platF = st.pfF = st.typeF = st.passF = 'all';
+        lineSel.value = sizeSel.value = platSel.value = pfSel.value = typeSel.value = passSel.value = 'all';
+        st.page = 0; fill();
+      } }, '重置筛选');
+      const filterBar = h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px', margin: '0 0 8px' } }, sizeSel, platSel, pfSel, typeSel, passSel, resetFiltersBtn);
       // 批量操作栏：已选数量、全选当前筛选结果、设为某一规模
       const batch = h('div', { class: 'mc-batch' });
-      const sizes = M.sizeList(g.clock.y), mc = CFG.metro;
       const applySize = function (sz) {
         const ids = Array.from(st.sel), was = g.draft ? g.draftEval().total : 0;
         let n = 0;
@@ -968,9 +1015,26 @@
           n && st.ask ? askBar() : null].filter(Boolean));
         I18(batch);
       };
+      const hasPassing = function (s) {
+        if (!s.passing) return false;
+        if (st.lineF !== 'all') return !!s.passing[st.lineF];
+        return Object.keys(s.passing).some(function (k) { return !!s.passing[k]; });
+      };
       const fill = function () {
         const q = st.q.stations.toLowerCase();
-        list = base.filter(function (r) { return matches(r.s.name, q) && (st.lineF === 'all' || r.lines.indexOf(st.lineF) >= 0); });
+        const filtered = st.lineF !== 'all' || st.sizeF !== 'all' || st.platF !== 'all' || st.pfF !== 'all' || st.typeF !== 'all' || st.passF !== 'all';
+        resetFiltersBtn.hidden = !filtered;
+        list = base.filter(function (r) {
+          if (!matches(r.s.name, q)) return false;
+          if (st.lineF !== 'all' && r.lines.indexOf(st.lineF) < 0) return false;
+          if (st.sizeF !== 'all' && r.s.size !== st.sizeF) return false;
+          if (st.platF !== 'all' && M.platLen(r.s) !== st.platF) return false;
+          if (st.pfF !== 'all' && M.platForm(r.s) !== st.pfF) return false;
+          if (st.typeF !== 'all' && (r.s.type || 'underground') !== st.typeF) return false;
+          if (st.passF === 'yes' && !hasPassing(r.s)) return false;
+          if (st.passF === 'no' && hasPassing(r.s)) return false;
+          return true;
+        });
         todCandidates.clear();
         const pages = Math.max(1, Math.ceil(list.length / PAGE));
         st.page = Math.min(st.page, pages - 1);
@@ -984,7 +1048,7 @@
       const tools = toolbar('stations', [['all', '全部', rows.length], ['over', '过载', over.length], ['xfer', '换乘站', xfer.length], ['dev', '已开发', dev.length]], '搜索车站', fill);
       tools.insertBefore(lineSel, tools.querySelector('.grow'));
       tools.insertBefore(h('button', { class: 'btn sm' + (st.batch ? ' primary' : ''), 'data-batch': 'toggle', 'aria-pressed': st.batch ? 'true' : 'false', 'data-tip': '勾选多座车站，一起调整规模、商业开发和装修', onclick: function () { sfx('tap'); st.batch = !st.batch; st.ask = 0; if (!st.batch) st.sel.clear(); draw(); } }, ic('check', 14), st.batch ? '退出批量' : '批量操作'), tools.querySelector('.grow'));
-      setContent([tools, batch, devMap, host, pager]);
+      setContent([tools, filterBar, batch, devMap, host, pager]);
     };
     const stationDetail = function () {
       const net = nets(), sid = st.id, s = net.stations[sid], rootCrumb = ['车站管理', function () { setRoot('stations'); }];

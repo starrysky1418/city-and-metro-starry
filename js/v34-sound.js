@@ -295,15 +295,19 @@
     clearTimeout(clickTimer);
     for (const p of active) p.stop(document.hidden || ac.state !== 'running');
   }
-  window.addEventListener('pointerdown', ensure, true);
-  window.addEventListener('keydown', ensure, true);
-  document.addEventListener('visibilitychange', function () {
-    if (!ac) return;
-    if (document.hidden) {
-      silence();
-      ac.suspend().catch(function () {});
-    } else if (pref.enabled) ac.resume().catch(function () {});
-  });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pointerdown', ensure, true);
+    window.addEventListener('keydown', ensure, true);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (!ac) return;
+      if (document.hidden) {
+        silence();
+        ac.suspend().catch(function () {});
+      } else if (pref.enabled) ac.resume().catch(function () {});
+    });
+  }
 
   function feedback(name) {
     if (!Sound.ctx()) return;
