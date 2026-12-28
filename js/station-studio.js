@@ -24,8 +24,16 @@
     hall:[tr('换乘厅','Concourse'),'H','#217580'],shop:[tr('商铺','Shop'),'¥','#b3751a'],screen:[tr('屏蔽门','Platform doors'),'Ⅱ','#425689']
   });
   const names=()=>({
-    platform:[tr('站台','Layout'),'train'],hall:[tr('站厅','Hall'),'building'],transfer:[tr('换乘','Link'),'merge'],
-    exit:[tr('站口','Exit'),'pin'],facility:[tr('设施','Items'),'gear'],blueprint:[tr('蓝图','Plans'),'book']
+    overview:[tr('总览','Overview'),'station'],
+    platform:[tr('站台','Layout'),'train'],
+    transfer:[tr('换乘','Link'),'merge'],
+    track:[tr('配线','Tracks'),'rail'],
+    exit:[tr('站口','Exit'),'pin']
+  });
+  const allTabTitles=()=>({
+    overview:tr('车站总览','Overview'),platform:tr('站台设计','Platforms'),transfer:tr('换乘组织','Transfers'),
+    track:tr('配线设计','Tracks'),exit:tr('出入口','Exits'),hall:tr('站厅设置','Concourse'),
+    facility:tr('附属设施','Equipment'),decor:tr('车站装饰','Decor'),blueprint:tr('蓝图与预设','Blueprints'),flow:tr('客流预览','Flow')
   });
   const finishes=()=>({
     theme:{classic:tr('经典','Classic'),porcelain:tr('瓷白','Ivory'),timber:tr('暖木','Timber'),industrial:tr('工业','Steel'),garden:tr('花园','Garden')},
@@ -52,7 +60,7 @@
     item.autoAngle=true;
   }
   const shelf=k=>k==='decor'?'decor':k==='facility'?'facilities':k+'s';
-  const tabOf=k=>k==='track'?'platform':k==='decor'?'facility':k;
+  const tabOf=k=>['overview','platform','transfer','track','exit'].includes(k)?k:'overview';
   const icons={
     normal:'M3 8H49M3 16H49',
     passing:'M3 9H49M3 15H49M6 9L14 3H38L46 9M6 15L14 21H38L46 15',
@@ -187,8 +195,9 @@
       this.ui=ui;this.net=g.draft?.net||g.net;this.sid=sid;this.st=this.net.stations[sid];
       this.plan=D.plan(this.net,sid,g.city);this.initial=copy(this.plan);
       this.speed=g.speed;this.focus=document.activeElement;
-      this.tab='platform';this.selected=pick('platform',0);
-      this.startTab=tab;this.lastTab='platform';this.expanded=new Set();this.pageScroll=new Map();
+      this.tab='overview';this.selected=pick('platform',0);
+      this.startTab=tab;this.lastTab='overview';this.expanded=new Set();this.pageScroll=new Map();
+      this.stressScale=1;this.showAllPairs=false;this.compareOriginal=false;this.hoverTransfer=null;
       this.view='plan';this.flow=false;this.period='am';this.level=null;this.zoom=1;this.tx=0;this.ty=0;this.yaw=-.45;this.pitch=.65;
       this.undo=[];this.redo=[];this.touches=new Map();this.cleanup=[];this.library=readLibrary();
       this.inputs={};this.oldReports={};this.raf=0;this.pair=0;this.platform=0;
@@ -207,7 +216,8 @@
       this.approaches=new CM.StationApproaches(this.net,this.sid,this.g.city);
       this.install();
       this.measure();
-      if(this.startTab&&this.startTab!=='platform'&&Object.prototype.hasOwnProperty.call(names(),this.startTab))this.switchTab(this.startTab);
+      const validTabs=Object.keys(allTabTitles());
+      if(this.startTab&&this.startTab!=='overview'&&validTabs.includes(this.startTab))this.switchTab(this.startTab);
       else this.refresh(true);
       this.root.focus({preventScroll:true});
     }
@@ -228,11 +238,16 @@
       if(this.focus?.isConnected)this.focus.focus({preventScroll:true});
       if(submitted)ui.toast(tr('设计已加入建设草案','Station added to draft'),'good');
     }
-    back(){
+    back(fromEsc=false){
       if(this.modal){this.dismiss();return;}
       if(this.drag){this.interrupt();return;}
       if(this.place){this.place=null;this.tip.className='sts-tip';this.refresh();return;}
       if(this.root.classList.contains('sts-collapsed')){this.collapse.click();return;}
+      if(fromEsc&&this.tab!=='overview'){
+        if(this.tab==='decor')this.switchTab('facility');
+        else this.switchTab('overview');
+        return;
+      }
       if(this.preview?.unchanged||same(this.initial,this.plan)){this.close();return;}
       this.ask(tr('离开设计器？','Leave designer?'),tr('这次改动尚未加入草案，已保存的蓝图会保留。','Unsaved edits will be lost. Your saved blueprints will remain.'),tr('放弃改动','Discard'),()=>this.close(),true);
     }
@@ -249,11 +264,26 @@
     build(){
       const undo=this.undoBtn=btn('undo',tr('撤销','Undo'),()=>this.step(false),'undo','icon',true);
       const redo=this.redoBtn=btn('redo',tr('重做','Redo'),()=>this.step(true),'redo','icon',true);
-      const back=btn('back',tr('返回','Back'),()=>this.back(),'back','icon',true);
+      const hist=this.histBtn=btn('history',tr('历史','History'),()=>this.openHistory(),'clock');
+      const bpBtn=this.bpBtn=btn('tab-blueprint',tr('蓝图','Plans'),()=>this.switchTab(this.tab==='blueprint'?'overview':'blueprint'),'book');
+      const cmp=this.compareBtn=btn('compare-orig',tr('按住对比','Hold orig'),()=>{},'view2d');
+      const setCompare=on=>{
+        if(this.compareOriginal===on)return;
+        this.compareOriginal=on;
+        cmp.classList.toggle('is-holding',on);
+        if(this.comparePill)this.comparePill.hidden=!on;
+        this.draw();
+      };
+      cmp.addEventListener('pointerdown',e=>{if(!cmp.disabled&&e.button===0){e.preventDefault();setCompare(true);}});
+      for(const ev of ['pointerup','pointerleave','pointercancel'])cmp.addEventListener(ev,()=>setCompare(false));
+      const back=btn('back',tr('返回','Back'),()=>this.back(false),'back','icon',true);
+      const lineCnt=this.plan.platforms.filter(q=>q.lid).length;
+      const subTitle=lineCnt>=2?lineCnt+tr(' 线换乘站','-line interchange'):lineCnt===1?tr('单线车站','Single-line station'):tr('车站设计','Station design');
       this.title=h('strong',{title:this.st.name,'data-no-i18n':true},this.st.name);
-      this.money=cls('estimate');this.applyBtn=btn('apply',tr('加入草案','Apply'),()=>this.apply(),'check','primary');
-      const head=cls('head',back,cls('title',this.title,text(tr('车站设计','Station design'),'small')),
-        cls('history',undo,redo),this.money,this.applyBtn);
+      this.money=h('div',{class:'sts-estimate is-clickable',role:'button',tabindex:0,onclick:()=>this.openCostBreakdown()});
+      this.applyBtn=btn('apply',tr('加入草案','Apply'),()=>this.apply(),'check','primary');
+      const head=cls('head',back,cls('title',this.title,text(subTitle,'small')),
+        cls('history',undo,redo),cls('util',hist,bpBtn,cmp),this.money,this.applyBtn);
       this.views=cls('views');
       this.mapToggle=btn('map',tr('周边地图','City map'),()=>{
         this.showMap=!this.showMap;
@@ -271,22 +301,25 @@
         this.animate(this.deck,[{opacity:.7},{opacity:1}]);
       },'expand','icon',true);
       this.legend=cls('legend');this.levels=cls('levels');this.tip=cls('tip');this.tip.setAttribute('role','status');
-      this.stage=cls('stage',this.canvas,this.legend,this.tip);
+      this.comparePill=cls('compare-pill',tr('正在查看原方案（松开恢复）','Viewing original (release to restore)'));
+      this.comparePill.hidden=true;
+      this.stage=cls('stage',this.canvas,this.legend,this.comparePill,this.tip);
       this.deck=cls('deck',cls('viewbar',this.views,this.viewFlow,this.collapse),this.stage,cls('foot',this.levels,this.zoomCtl));
-      this.tabs=cls('tabs');this.status=cls('status');this.status.setAttribute('aria-live','polite');
+      this.tabs=cls('tabs');this.crumb=cls('crumb');this.crumb.hidden=true;
+      this.status=cls('status');this.status.setAttribute('aria-live','polite');
       this.sheet=1;
       this.grip=btn('sheet','',()=>this.setSheet(this.sheet===1?0:1),'','sts-grip',true);
       this.grip.append(h('i',{'aria-hidden':'true'}),this.selection=text('','b'),this.detail=text('','small'),ic('chev',16));
       this.body=cls('body');this.body.id='station-properties';
       this.grip.setAttribute('aria-controls',this.body.id);
-      this.panel=cls('panel',this.grip,this.tabs,this.status,this.body);
+      this.impactFoot=cls('impact-foot');this.impactFoot.hidden=true;
+      this.panel=cls('panel',this.grip,this.tabs,this.status,this.body,this.impactFoot);
       this.root.append(head,cls('work',this.deck,this.panel));
       for(const [id,[title,icon]] of Object.entries(modes()))this.views.append(btn('view-'+id,title,()=>{
         if(this.view===id)return;
         this.interrupt();this.shown=null;this.view=id;this.place=null;this.level=id==='3d'&&this.tab==='exit'?0:this.level;this.tip.className='sts-tip';this.fit();this.refresh();this.animate(this.canvas,[{opacity:.55},{opacity:1}],155);
       },icon));
       for(const [id,[title,icon]] of Object.entries(names())){
-        if(id==='transfer'&&this.plan.platforms.filter(q=>q.lid).length<2)continue;
         this.tabs.append(btn('tab-'+id,title,()=>this.switchTab(id),icon));
       }
       this.tabs.style.setProperty('--count',this.tabs.childElementCount);
@@ -342,11 +375,10 @@
       this.resize();
     }
     switchTab(tab){
-      if(tab==='transfer'&&!this.tabs.querySelector('[data-st=tab-transfer]'))tab='platform';
       if(tab==='flow'&&this.tab!=='flow'){this.lastTab=this.tab;this.lastLevel=this.level;}
       this.interrupt();
       const old=this.tab;
-      this.lastTap=null;
+      this.lastTap=null;this.hoverTransfer=null;
       this.pageScroll.set(old,this.body.scrollTop);
       this.place=null;this.tab=tab;this.flow=tab==='flow';
       if(this.sheet===0)this.sheet=1;
@@ -354,7 +386,7 @@
       if(tab==='platform'||tab==='track')this.selected=pick('platform',this.platform);
       if(tab==='hall')this.selected=pick('hall',0);
       if(['exit','facility','decor'].includes(tab))this.selected=pick(tab,this.selected?.kind===tab?this.selected.i:this.remembered?.[tab]||0);
-      if(['flow','blueprint','transfer'].includes(tab))this.selected=null;
+      if(['overview','flow','blueprint','transfer'].includes(tab))this.selected=null;
       if(this.root.classList.contains('sts-collapsed'))this.root.classList.remove('sts-collapsed');
       this.level=old==='flow'&&tab===this.lastTab?this.lastLevel??null:this.view==='3d'&&tab==='exit'?0:null;this.refresh();
       this.body.scrollTop=old==='flow'&&tab===this.lastTab?(this.pageScroll.get(tab)||0):0;
@@ -420,24 +452,72 @@
         if(this.saveLibrary([{name:value,plan:copy(this.plan)},...this.library]))this.notify(tr('蓝图已保存','Blueprint saved'));
       },false,name);
     }
-    state(){
-      return {plan:copy(this.plan),selected:this.selected&&{...this.selected},platform:this.platform};
+    state(label=''){
+      return {plan:copy(this.plan),selected:this.selected&&{...this.selected},platform:this.platform,label};
+    }
+    inferLabel(from,to){
+      if(from.size!==to.size)return tr('站厅规模 ','Hall size ')+from.size+' → '+to.size;
+      if(from.hall!==to.hall)return tr('站厅楼层 ','Hall floor ')+this.D.label(from.hall)+' → '+this.D.label(to.hall);
+      if(!same(from.reserve,to.reserve))return tr('未来换乘预留调整','Transfer reservation updated');
+      if(!same(from.transfers,to.transfers))return tr('换乘组织调整','Transfer layout updated');
+      for(let i=0;i<to.platforms.length;i++){
+        const a=from.platforms[i],b=to.platforms[i];
+        if(!a||!b||same(a,b))continue;
+        const ln=this.lineName(b.lid);
+        if(a.pl!==b.pl)return ln+' '+tr('站台编组 ','length ')+countCars(this.net,a)+' → '+countCars(this.net,b)+tr('节','');
+        if(a.pf!==b.pf)return ln+' '+tr('站台形式变更','platform form');
+        if(a.floor!==b.floor)return ln+' '+tr('调整至 ','moved to ')+this.D.label(b.floor);
+        if(a.track!==b.track)return ln+' '+tr('配线调整','track layout');
+        return ln+' '+tr('站台位置/尺寸调整','platform adjusted');
+      }
+      if(from.exits.length!==to.exits.length)return to.exits.length>from.exits.length?tr('新增出入口','Added exit'):tr('删除出入口','Removed exit');
+      if(!same(from.exits,to.exits))return tr('出入口位置/朝向调整','Exit adjusted');
+      if(!same(from.facilities,to.facilities))return tr('附属设施调整','Equipment updated');
+      if(!same(from.style,to.style)||!same(from.decor,to.decor))return tr('车站外观/装饰调整','Decor updated');
+      return tr('方案调整','Plan updated');
+    }
+    openHistory(){
+      if(this.modal)return;
+      const entries=[{idx:-1,label:tr('进入设计器时的方案','Initial plan'),state:{plan:copy(this.initial),selected:null,platform:0}}];
+      this.undo.forEach((s,i)=>entries.push({idx:i,label:s.label||tr('步骤 ','Step ')+(i+1),state:s}));
+      const list=cls('hist-list',
+        ...entries.map((e,k)=>btn('hist-'+k,(k===0?'• ':'· ')+e.label,()=>{
+          this.dismiss();
+          if(e.idx===-1){this.loadPlan(this.initial);return;}
+          const target=copy(this.undo[e.idx]);
+          this.redo.push(this.state(tr('恢复前状态','Before jump')));
+          this.undo=this.undo.slice(0,e.idx);
+          Object.assign(this,{plan:target.plan,selected:target.selected,platform:target.platform});
+          this.bounds=null;this.level=null;this.place=null;this.refresh(true);
+          this.notify(tr('已恢复至：','Restored: ')+e.label);
+        },'','')),
+        btn('hist-now','● '+tr('当前方案','Current plan')+' ←',()=>this.dismiss(),'','soft')
+      );
+      const cancel=btn('cancel',tr('关闭','Close'),()=>this.dismiss());
+      const box=cls('box',text(tr('操作历史','Edit history'),'strong'),text(tr('点击任意历史节点即可直接回退，无需连续撤销。','Click any step to jump directly to it.'),'p'),list,cls('row',cancel));
+      this.previous=document.activeElement;
+      this.modal=cls('overlay',box);this.root.append(this.modal);
+      this.modal.setAttribute('role','dialog');this.modal.setAttribute('aria-modal','true');
+      this.deck.inert=this.panel.inert=this.root.firstElementChild.inert=true;
+      this.modal.addEventListener('click',e=>{if(e.target===this.modal)this.dismiss();});
+      cancel.focus({preventScroll:true});
     }
     step(redo){
       const [from,to]=redo?[this.redo,this.undo]:[this.undo,this.redo];if(!from.length)return;
       this.interrupt();
-      to.push(this.state());Object.assign(this,from.pop());this.bounds=null;this.level=null;this.place=null;this.refresh(true);
+      const target=from.pop();
+      to.push(this.state(target.label));Object.assign(this,{plan:target.plan,selected:target.selected,platform:target.platform});this.bounds=null;this.level=null;this.place=null;this.refresh(true);
       this.animate(redo?this.redoBtn:this.undoBtn,[{transform:'scale(.85)'},{transform:'scale(1)'}]);
       if(this.h>150)this.notify(redo?tr('已重做','Redone'):tr('已撤销','Undone'));
     }
-    edit(fn){
+    edit(fn,label=''){
       this.place=null;
       const prev=this.state();
       try{const p=fn(this.plan);if(p?.platforms)this.plan=p;}
       catch(e){Object.assign(this,prev);this.notify(e.message,true);return;}
-      this.commit(prev);
+      this.commit(prev,label);
     }
-    commit(prev){
+    commit(prev,label=''){
       const from=prev.plan,to=this.plan;
       const sel=this.selected;
       if(!this.loadingPlan&&sel?.kind==='facility'&&to.facilities.length>=from.facilities.length){
@@ -451,22 +531,28 @@
           }
         }
       }
-      if(from.size===to.size&&from.hall===to.hall&&same(from.facilities,to.facilities)&&same(from.transfers,to.transfers)){
+      if(same(from.facilities,to.facilities)){
         for(let i=0;i<to.platforms.length;i++){
           const a=from.platforms[i],b=to.platforms[i];
           if(a&&a.lid===b.lid&&a.floor===b.floor&&!same(a,b))this.D.alignAccess(to,a,b,this.net);
         }
       }
       if(!this.loadingPlan&&(!same(from.platforms,to.platforms)||from.hall!==to.hall||!same(from.transfers,to.transfers))){
-        const pair=q=>q.transfers.find(t=>t.kind==='shared');
-        if(!same(pair(from),pair(to))&&!this.st.design&&!from.facilities.some(f=>f.pinned)&&
+        const pairs=q=>q.transfers.filter(t=>t.kind==='shared');
+        if(!same(pairs(from),pairs(to))&&!from.facilities.some(f=>f.pinned)&&
           same(from.facilities,this.D.auto(from,null,null,this.net).facilities)){
           to.facilities=this.D.auto(to,null,null,this.net).facilities;
         }
         if(from.hall!==to.hall||from.platforms.some((a,i)=>a.floor!==to.platforms[i]?.floor))
           this.D.connectHall(to);
+        const clash=this.D.placement(this.net,to);
+        if(clash&&clash.kind==='facility'){
+          const fixed=this.D.repair(this.net,to,this.g.city,this.st);
+          if(fixed?.facilities)to.facilities=fixed.facilities;
+        }
       }
       if(!same(prev.plan,this.plan)){
+        prev.label=label||this.inferLabel(prev.plan,this.plan);
         this.undo.push(prev);if(this.undo.length>120)this.undo.shift();
         this.redo.length=0;
       }
@@ -510,13 +596,16 @@
         this.preview=this.D.check(this.g,this.sid,copy(p),this.initial);
         this.report=null;this.before=null;
       }
-      if(!this.report&&['flow','exit','facility','transfer'].includes(this.tab))this.readReport();
+      if(!this.report&&['overview','platform','flow','exit','facility','transfer','track'].includes(this.tab))this.readReport();
       const {error,warn,cost}=this.preview;
       const oldCost=this.money.textContent,oldDisabled=this.applyBtn.disabled;
       this.undoBtn.disabled=!this.undo.length;this.redoBtn.disabled=!this.redo.length;
+      if(this.histBtn)this.histBtn.disabled=!this.undo.length;
+      if(this.compareBtn)this.compareBtn.disabled=same(this.initial,p);
+      if(this.bpBtn)this.bpBtn.setAttribute('aria-pressed',String(this.tab==='blueprint'));
       this.applyBtn.disabled=!!this.preview.unchanged||!!this.place||!!error||same(this.initial,p);
-      this.money.replaceChildren(text(tr('预计增量','Estimate'),'small'),text(error?'—':(cost>0&&!same(this.initial,p)?'+':'')+U.fmtMoney(same(this.initial,p)?0:cost||0,1),'b'));
-      this.money.title=tr('不含区间改线及配车，以建设草案为准','Excludes track and train costs. See construction draft for total.');
+      this.money.replaceChildren(text(tr('预计增量 ▾','Estimate ▾'),'small'),text(error?'—':(cost>0&&!same(this.initial,p)?'+':'')+U.fmtMoney(same(this.initial,p)?0:cost||0,1),'b'));
+      this.money.title=tr('点击查看费用来源明细（不含区间改线及配车）','Click for itemized cost breakdown');
       if(changed&&oldCost&&this.money.textContent!==oldCost)this.animate(this.money,[{opacity:.6,transform:'translateY(3px)'},{opacity:1,transform:'none'}],210);
       if(oldDisabled&&!this.applyBtn.disabled)this.animate(this.applyBtn,[{transform:'scale(.94)'},{transform:'scale(1.035)'},{transform:'scale(1)'}],240);
       const placing=this.place;
@@ -556,7 +645,17 @@
       this.legend.hidden=!this.flow;
       if(this.flow)this.legend.replaceChildren(...[['in',tr('进站','In')],['out',tr('出站','Out')],['xfer',tr('换乘','Link')],['heavy',tr('拥堵','Busy')]].map(([key,name])=>h('span',{style:{'--key':C[key]}},name)),text(periods()[this.period],'b'));
       this.body.replaceChildren();
+      if(this.tab!=='overview'){
+        const titles=allTabTitles();
+        const trail=[btn('crumb-home',tr('车站总览','Overview'),()=>this.switchTab('overview'))];
+        if(this.tab==='decor'){
+          trail.push(text('›'),btn('crumb-fac',titles.facility,()=>this.switchTab('facility')));
+        }
+        trail.push(text('›'),text(titles[this.tab]||this.tab,'b'));
+        this.body.append(cls('crumb',...trail));
+      }
       this['show'+this.tab](p);
+      this.renderImpactFoot(p);
       this.body.scrollTop=pos;
       if(focus&&!this.modal&&document.activeElement===document.body){
         const el=[...this.root.querySelectorAll('button[data-st],select[data-st]')].find(b=>b.dataset.st===focus&&!b.disabled);
@@ -643,16 +742,160 @@
       this.body.append(cls('subtabs',...items.map(([id,label,icon])=>
         toggle('tab-'+(id===tabOf(id)?id+'-base':id),label,id===current,()=>this.switchTab(id),icon))));
     }
+    openCostBreakdown(){
+      if(this.modal)return;
+      const bd=this.D.costBreakdown?.(this.g,this.sid,this.plan,this.initial);
+      const rows=bd?.items?.length?bd.items.map(it=>cls('diff-row',text(it.label),text('+'+U.fmtMoney(it.amount,1),'b'))):
+        [text(bd?.error||tr('当前与原方案无额外费用增量。','No additional cost compared to initial plan.'),'p')];
+      if(bd?.items?.length)rows.push(cls('diff-row',text(tr('合计预计增量','Total estimate'),'b'),text('+'+U.fmtMoney(bd.total,1),'b')));
+      const cancel=btn('cancel',tr('关闭','Close'),()=>this.dismiss());
+      const box=cls('box',text(tr('预算来源明细','Cost breakdown'),'strong'),
+        cls('diff-bar',...rows),
+        hint(tr('说明：此为本站土建与设施改造费用，若同台换乘引发区间改线或增配列车，将另计入建设草案。','Covers station civil & equipment costs. Track realignments and extra trains are tallied in the draft.')),
+        cls('row',cancel));
+      this.previous=document.activeElement;
+      this.modal=cls('overlay',box);this.root.append(this.modal);
+      this.modal.setAttribute('role','dialog');this.modal.setAttribute('aria-modal','true');
+      this.deck.inert=this.panel.inert=this.root.firstElementChild.inert=true;
+      this.modal.addEventListener('click',e=>{if(e.target===this.modal)this.dismiss();});
+      cancel.focus({preventScroll:true});
+    }
+    renderImpactFoot(p){
+      if(!this.impactFoot)return;
+      if(same(this.initial,p)){this.impactFoot.hidden=true;return;}
+      const r=this.report,b=this.before;
+      const rows=[];
+      const avgSec=rep=>rep?.transfers?.length?Math.round((rep.transfers.reduce((s,t)=>s+(t.min||0),0)/rep.transfers.length)*60):null;
+      const s0=avgSec(b),s1=avgSec(r);
+      if(s0!=null&&s1!=null&&s0!==s1){
+        const d=s1-s0;
+        rows.push(cls('if-row',text(tr('平均换乘时间','Avg transfer')),h('b',{class:d<0?'good':'bad'},s0+'s → '+s1+'s ('+(d>0?'+':'')+d+'s)')));
+      }
+      if(r&&b&&r.xferCap!==b.xferCap&&p.platforms.length>1){
+        const d=r.xferCap-b.xferCap;
+        rows.push(cls('if-row',text(tr('换乘承载能力','Transfer cap.')),h('b',{class:d>0?'good':'bad'},num(b.xferCap)+' → '+num(r.xferCap)+'/h')));
+      }
+      if(r&&b&&r.platCap!==b.platCap){
+        const d=r.platCap-b.platCap;
+        rows.push(cls('if-row',text(tr('站台承载能力','Platform cap.')),h('b',{class:d>0?'good':'bad'},num(b.platCap)+' → '+num(r.platCap)+'/h')));
+      }
+      const opsNotes=[];
+      for(const q of p.platforms){
+        const o=this.initial.platforms.find(x=>x.lid===q.lid);
+        if(!o)continue;
+        if((q.track||'normal')!==(o.track||'normal')){
+          opsNotes.push(this.lineName(q.lid)+(q.track==='passing'?' 越行停站−20%':q.track==='tail'?' 折返90s':q.track==='pocket'?' 折返105s':' 恢复常规'));
+        }else{
+          const ang=Math.round(Math.acos(Math.min(1,Math.abs(Math.cos(q.angle-o.angle))))*180/Math.PI);
+          const shift=Math.round(Math.hypot(q.x-o.x,q.y-o.y));
+          if(ang>=10||shift>=20){
+            const sec=Math.round(shift*0.09+Math.max(0,ang-8)*0.62);
+            if(sec>0)opsNotes.push(this.lineName(q.lid)+' 线形改弯约+'+sec+'s');
+          }
+        }
+      }
+      if(opsNotes.length){
+        rows.push(cls('if-row',text(tr('列车运营影响','Ops impact')),h('b',{class:'warn'},opsNotes.slice(0,2).join('；'))));
+      }
+      if(!rows.length){this.impactFoot.hidden=true;return;}
+      this.impactFoot.hidden=false;
+      this.impactFoot.replaceChildren(cls('if-head',text(tr('本次改造预计效果','Estimated impact')),text(this.preview.error?tr('存在待修正项','Has errors'):'', 'small')),...rows);
+    }
+    showoverview(p){
+      const r=this.report,b=this.before;
+      const pct=v=>Math.round((v||0)*100)+'%';
+      const tone=v=>v>=1?'is-bad':v>=.8?'is-warn':'is-good';
+      const avgXferSec=r?.transfers?.length?Math.round((r.transfers.reduce((s,t)=>s+(t.min||0),0)/r.transfers.length)*60):null;
+      const beforeXferSec=b?.transfers?.length?Math.round((b.transfers.reduce((s,t)=>s+(t.min||0),0)/b.transfers.length)*60):null;
+      this.group('',cls('kpi',
+        h('div',null,text(tr('站厅负荷','Hall load'),'small'),h('b',{class:tone(r?.gateRatio)},r?pct(r.gateRatio):'—')),
+        h('div',null,text(tr('站台负荷','Plat. load'),'small'),h('b',{class:tone(r?.platRatio)},r?pct(r.platRatio):'—')),
+        h('div',null,text(avgXferSec!=null?tr('平均换乘','Avg xfer'):tr('进站步行','Access'),'small'),
+          h('b',{class:avgXferSec!=null?tone(r?.xferRatio):''},avgXferSec!=null?avgXferSec+'s':r?Math.round((r.ingress||0)*60)+'s':'—'))
+      ));
+      const maxLoad=Math.max(r?.gateRatio||0,r?.platRatio||0,r?.xferRatio||0);
+      if(r?.bottleneck&&maxLoad>=.8){
+        this.body.append(cls('alert'+(maxLoad>=1?' is-bad':''),ic('warn',15),text(r.bottleneck)));
+      }
+      const lineCnt=p.platforms.filter(q=>q.lid).length;
+      const xferSub=lineCnt<2?(p.reserve&&p.reserve.kind!=='none'?this.D.RESERVE_KINDS[p.reserve.kind]?.name||tr('已预留','Reserved'):tr('预留','Reserve')):(lineCnt*(lineCnt-1)/2)+tr('组',' pairs');
+      const trackCnt=p.platforms.filter(q=>q.track&&q.track!=='normal').length;
+      this.group(tr('核心建设','Core design'),cls('overview-grid',
+        btn('ov-platform',tr('站台','Platforms'),()=>this.switchTab('platform'),'train'),
+        btn('ov-transfer',tr('换乘','Transfers'),()=>this.switchTab('transfer'),'merge'),
+        btn('ov-track',tr('配线','Tracks'),()=>this.switchTab('track'),'rail'),
+        btn('ov-exit',tr('出入口','Exits'),()=>this.switchTab('exit'),'pin')
+      ));
+      const gBtns=this.body.querySelectorAll('.sts-overview-grid button');
+      if(gBtns[0])gBtns[0].append(text(p.platforms.length+tr('线',''),'small'));
+      if(gBtns[1])gBtns[1].append(text(xferSub,'small'));
+      if(gBtns[2])gBtns[2].append(text(trackCnt?trackCnt+tr('处特殊',''):tr('常规','Std'),'small'));
+      if(gBtns[3])gBtns[3].append(text(p.exits.length+tr('口',''),'small'));
+      const titles={S:tr('小','S'),M:tr('中','M'),L:tr('大','L'),XL:tr('超大','XL')};
+      this.group(tr('站厅与附属','Hall & equipment'),
+        cls('inline',text(tr('站厅规模','Hall size'),'b'),this.choices('ov-size',M.sizeList(this.g.clock.y,p.size).map(f=>[f,titles[f]]),p.size,v=>this.edit(()=>{p.size=v;}))),
+        cls('row',
+          btn('ov-hall',tr('站厅楼层 · ','Hall ')+this.D.label(p.hall),()=>this.switchTab('hall'),'building','soft'),
+          btn('ov-fac',tr('附属设施/装饰','Equipment & decor'),()=>this.switchTab('facility'),'gear','soft')
+        )
+      );
+      if(r?.lineFlows?.length&&r.in+r.out>0){
+        const rows=r.lineFlows.slice().sort((a,b)=>(b.in+b.out)-(a.in+a.out));
+        this.group(tr('进出站线路去向 · 早高峰 人/时','Boarding & alighting by line · AM p/h'),
+          cls('compare',text(tr('线路','Line')),text(tr('进站乘车','Board')),text(tr('出站下车','Alight'))),
+          ...rows.map(lf=>cls('compare',
+            h('span',{style:{display:'inline-flex',alignItems:'center',gap:'5px',minWidth:0}},
+              h('i',{style:{width:'8px',height:'8px',borderRadius:'50%',background:this.lineColor(lf.lid),flex:'none'}}),
+              text(this.lineName(lf.lid))
+            ),
+            text(num(lf.in)+' ('+lf.inPct+'%)'),
+            text(num(lf.out)+' ('+lf.outPct+'%)')
+          ))
+        );
+      }
+      if(!same(this.initial,p)){
+        const diffRows=[];
+        if(avgXferSec!=null&&beforeXferSec!=null&&avgXferSec!==beforeXferSec){
+          const d=avgXferSec-beforeXferSec;
+          diffRows.push(cls('diff-row',text(tr('平均换乘时间','Avg transfer')),h('b',{class:d<0?'good':'bad'},beforeXferSec+'s → '+avgXferSec+'s ('+(d>0?'+':'')+d+'s)')));
+        }
+        if(r&&b&&Math.abs((r.platRatio||0)-(b.platRatio||0))>=.01){
+          diffRows.push(cls('diff-row',text(tr('站台负荷','Platform load')),text(pct(b.platRatio)+' → '+pct(r.platRatio),'b')));
+        }
+        diffRows.push(cls('diff-row',text(tr('预计建设增量','Est. cost')),text(this.preview.error?'—':'+'+U.fmtMoney(this.preview.cost||0,1),'b')));
+        this.group(tr('本次改造效果','Modification impact'),cls('diff-bar',...diffRows));
+      }
+    }
+    lineCardList(p){
+      if(p.platforms.length<=1)return null;
+      const formMap={island:tr('岛式','Island'),side:tr('侧式','Side'),spanish:tr('一岛两侧','Spanish')};
+      const cards=p.platforms.map((q,i)=>{
+        const active=i===this.platform;
+        const shared=p.transfers.some(t=>t.kind==='shared'&&(t.a===q.lid||t.b===q.lid));
+        const lf=this.report?.lineFlows?.find(x=>x.lid===q.lid);
+        const b=h('button',{type:'button',class:'sts-line-card','data-st':'pick-line-'+i,'aria-pressed':String(active),
+          onclick:()=>{this.platform=i;this.selected=pick('platform',i);this.level=null;this.refresh();}},
+          h('i',{class:'sts-swatch',style:{background:this.lineColor(q.lid)}}),
+          h('div',null,
+            text(this.lineName(q.lid),'b'),
+            cls('lc-meta',text(this.D.label(q.floor)),text(shared?tr('同台','Shared'):formMap[q.pf]||q.pf),text(countCars(this.net,q)+tr('节','c')))
+          ),
+          text(lf&&(lf.in+lf.out)>0?tr('进 ','In ')+num(lf.in)+'/h':(q.track&&q.track!=='normal'?this.D.trackInfo(this.net,this.sid,q).name:''),'small')
+        );
+        return b;
+      });
+      return cls('line-cards',...cards);
+    }
     platformTools(p){
-      if(this.tab==='track')this.body.append(btn('tab-platform-base',tr('返回站台','Platforms'),()=>this.switchTab('platform'),'back','rail-back'));
-      const a=p.platforms[this.platform],list=p.platforms.map((f,i)=>[i,this.lineName(f.lid)+' · '+this.D.label(f.floor)]);
+      const cards=this.lineCardList(p);
+      if(cards)this.group(tr('选择线路','Lines'),cards);
+      const a=p.platforms[this.platform];
       const shared=p.transfers.some(t=>t.kind==='shared'&&(t.a===a.lid||t.b===a.lid));
-      const line=list.length>1?this.choose('line',tr('线路','Line'),list,this.platform,i=>{this.platform=i;this.selected=pick('platform',i);this.level=null;this.refresh();}):text(list[0][1],'b');
-      const track=shared?tr('同台','Shared'):this.D.trackInfo(this.net,this.sid,a).name;
-      const open=btn('tab-track',tr('配线','Tracks'),()=>this.switchTab('track'),'rail','link');
-      open.append(ic('chev',13));
-      this.body.append(cls('row sts-line',h('i',{class:'sts-swatch',style:{background:this.lineColor(a.lid)}}),line,
-        this.tab==='track'||list.length===1?text(track,'small'):null,this.tab==='track'?null:open));
+      if(!cards){
+        const track=shared?tr('同台','Shared'):this.D.trackInfo(this.net,this.sid,a).name;
+        this.body.append(cls('row sts-line',h('i',{class:'sts-swatch',style:{background:this.lineColor(a.lid)}}),
+          text(this.lineName(a.lid)+' · '+this.D.label(a.floor),'b'),text(track,'small')));
+      }
       return {a,shared};
     }
     showtrack(p){
@@ -660,8 +903,8 @@
       if(shared){
         this.group('',hint(tr('这组站台已用于双岛同台。先解除同台配对，才能改建特殊配线。','This platform is shared. Unpair it before changing its tracks.')),
           btn('unpair',tr('调整换乘方式','Edit pairing'),()=>{
-            const pair=p.transfers.find(t=>t.kind==='shared');
-            this.selectPair(p,pair.a,pair.b);
+            const pair=p.transfers.find(t=>t.kind==='shared'&&(t.a===a.lid||t.b===a.lid))||p.transfers.find(t=>t.kind==='shared');
+            if(pair)this.selectPair(p,pair.a,pair.b);else this.switchTab('transfer');
           },'merge','soft'));
         return;
       }
@@ -676,7 +919,7 @@
             if(k==='passing')this.D.changeForm(a,'island',this.st);
             if(isTurn(a))a.end=endOf(a);else delete a.end;
             this.level=null;
-          });
+          },this.lineName(a.lid)+' '+tr('配线 → ','track → ')+info.name);
           this.fit();this.draw();
           if(k!=='normal'&&this.h>=185){
             const preview=D.trackInfo(this.net,this.sid,a);
@@ -689,6 +932,12 @@
       });
       this.body.append(cls('tracks',...options));
       if(reason)this.body.append(hint(reason,true));
+      this.group(tr('运营能力','Operational capability'),cls('cap-grid',
+        text(tr('全程普通车','Local service')),h('b',{class:'ok'},'✓'),
+        text(tr('大站快车越行','Express passing')),h('b',{class:value==='passing'?'ok':'no'},value==='passing'?'✓ (−20% 停站)':'✕'),
+        text(tr('本站区间折返','Short-turn')),h('b',{class:isTurn(a)?'ok':'no'},value==='tail'?'✓ (90s)':value==='pocket'?'✓ (105s)':tr('常规 (150s)','Std (150s)')),
+        text(tr('同台换乘兼容','Cross-platform')),h('b',{class:value==='normal'?'ok':'warn'},value==='normal'?tr('兼容','Compatible'):tr('存在冲突','Conflict'))
+      ));
       if(isTurn(a)){
         this.group(tr('折返线位置','Turnback end'),this.choices('end',[-1,1].map(d=>[d,heading(a,d)]),endOf(a),d=>this.edit(()=>{a.end=d;})));
       }
@@ -698,8 +947,6 @@
           text((a.track==='passing'?tr('两端各延伸 ','Each end +'):tr('延伸 ','Extension +'))+length+' m','small')));
       }
       if(current.hint)this.body.append(hint(current.hint));
-      if(value==='passing')this.body.append(hint(tr('越行线采用双岛四线布局。改为侧式或一岛两侧会恢复普通双线。','The passing layout has two islands. Choosing side or Spanish platforms restores double track.')));
-
     }
     selectPair(p,a,b){
       const pairs=p.platforms.flatMap((x,i)=>p.platforms.slice(i+1).map(y=>({a:x.lid,b:y.lid})));
@@ -761,52 +1008,184 @@
     showtransfer(p){
       const pairs=[];
       p.platforms.forEach((a,i)=>p.platforms.slice(i+1).forEach(b=>{if(a.lid&&b.lid)pairs.push([a,b]);}));
+      const pv=this.report?.pairVols||{};
+      const pairFlow=([x,y])=>Math.round(pv[[x.lid,y.lid].sort().join('|')]?.total||0);
+      pairs.sort((u,v)=>pairFlow(v)-pairFlow(u));
+      // 单线车站：提供未来换乘预留规划
       if(!pairs.length){
-        this.group(tr('站内换乘','Transfer'),hint(tr('再接入一条线路，就能设计这座车站的换乘方式和方向。','Connect a second line to configure transfers.')));
-        this.body.append(btn('show-cross',tr('查看车站模板','Templates'),()=>this.switchTab('blueprint'),'book'));
+        const rk=this.D.RESERVE_KINDS||{};
+        const cur=p.reserve||{kind:'none',angle:mod((p.platforms[0]?.angle||0)+PI/2,PI),floor:p.platforms[0]?.floor||-2,pl:'M'};
+        const baseCost=M.stationCost(this.st.type,'M',this.g.clock.y)*(CM.Juris?.costAt?.(this.g.city,this.st.x,this.st.y,this.g.clock.y)??1);
+        this.group(tr('未来换乘预留','Future transfer reservation'),
+          hint(tr('提前预留土建接口，未来新线接入本站时可大幅节省换乘改造费用。','Pre-build structural interfaces to cut future interchange retrofit costs.')),
+          ...Object.entries(rk).map(([k,meta])=>{
+            const on=(cur.kind||'none')===k;
+            const addMoney=Math.round(meta.cost*baseCost);
+            return h('button',{type:'button',class:'sts-reserve-card','data-st':'res-'+k,'aria-pressed':String(on),onclick:()=>{
+              this.edit(()=>{
+                if(k==='none'){delete p.reserve;return;}
+                const defAng=k==='shared'?(p.platforms[0]?.angle||0):mod((p.platforms[0]?.angle||0)+PI/2,PI);
+                p.reserve={kind:k,angle:cur.kind&&cur.kind!=='none'?cur.angle:defAng,floor:cur.floor??(p.platforms[0]?.floor||-2),pl:cur.pl||'M'};
+              },tr('换乘预留 → ','Reserve → ')+meta.name);
+            }},
+              cls('xfer-head',text(meta.name,'b'),meta.save>0?h('span',{class:'sts-badge is-good'},tr('未来省 ','Save ')+Math.round(meta.save*100)+'%'):null),
+              text(k==='none'?tr('不增加前期造价','No upfront cost'):tr('预计增加造价 +','Upfront +')+U.fmtMoney(addMoney,1),'small')
+            );
+          })
+        );
+        if(p.reserve&&p.reserve.kind!=='none'){
+          const ang=mod(Math.round((p.reserve.angle||0)*180/PI),180);
+          this.group(tr('预留参数','Reservation specs'),
+            this.adjust('res-angle',tr('预留方向','Angle'),ang,0,180,15,'°',v=>this.edit(()=>{p.reserve.angle=v*PI/180;}),true),
+            this.choices('res-floor',tiers.map(f=>[f,floorName(this.D,f)]),p.reserve.floor,v=>this.edit(()=>{p.reserve.floor=v;})),
+            this.choices('res-pl',[['S','4节'],['M','6节'],['L','8节']],p.reserve.pl||'M',v=>this.edit(()=>{p.reserve.pl=v;}))
+          );
+        }
         return;
       }
-      this.pair=clamp(this.pair,0,pairs.length-1);
-      const [x,y]=pairs[this.pair],a=x.lid,b=y.lid;
-      const info=p.transfers.find(t=>samePair(t,a,b)),kind=info?.kind||'auto';
-      const data=this.report?.transfers?.find(t=>samePair(t,a,b));
-      const pairName=([x,y])=>this.lineName(x.lid)+' ↔ '+this.lineName(y.lid);
-      this.group(tr('换乘线路','Lines'),pairs.length===1?text(pairName(pairs[0]),'b'):this.choose('pair',tr('换乘线路','Lines'),pairs.map((v,i)=>[i,pairName(v)]),this.pair,i=>{this.pair=i;this.refresh();}),
-        hint(this.D.label(x.floor)+' / '+this.D.label(y.floor)+' · '+tr('站台间距 ','Distance ')+Math.round(Math.hypot(x.x-y.x,x.y-y.y))+' m'));
-      this.group(tr('换乘方式','Connection'),this.choices('transfer',[['auto',tr('自动','Auto')],['hall',tr('站厅','Via hall')],['direct',tr('直连','Direct')],['shared',tr('同台','Shared')]],kind,v=>this.edit(()=>{
-        if(v==='shared'&&[x,y].some(q=>q.track&&q.track!=='normal')){this.notify(tr('请先在「站台 → 配线」恢复普通双线','Restore double track on each line first'),true);return;}
-        p.transfers=p.transfers.filter(t=>!samePair(t,a,b)&&(v!=='shared'||t.kind!=='shared'));
-        if(v!=='auto')p.transfers.push({a,b,kind:v,flip:false});
-        if(kind==='shared'&&v!=='shared'){
-          const prev=this.initial.platforms.find(q=>q.lid===b);
-          if(prev&&!this.initial.transfers.some(t=>t.kind==='shared'&&samePair(t,a,b))){
-            Object.assign(y,copy(prev));
-          }else{
-            const floors=this.platformLevels(y).filter(f=>f!==x.floor&&this.D.type(f)===this.D.type(x.floor)&&!p.platforms.some(q=>q.floor===f));
-            if(floors.length)this.moveFloor(p,y,floors.sort((a,b)=>Math.abs(a-x.floor)-Math.abs(b-x.floor))[0]);
-            else{y.x=x.x-36*Math.sin(x.angle);y.y=x.y+36*Math.cos(x.angle);norm(y);}
+      // 通用修改某对线路换乘方式的辅助函数（支持从列表一键切换或从详情卡切换）
+      const applyPairChoice=(xPlat,yPlat,nextKind,nextNodes=1,nextFlip=false)=>{
+        const la=xPlat.lid,lb=yPlat.lid;
+        const oldInfo=p.transfers.find(t=>samePair(t,la,lb)),oldKind=oldInfo?.kind||'auto';
+        this.edit(()=>{
+          if(nextKind==='shared'&&[xPlat,yPlat].some(q=>q.track&&q.track!=='normal')){this.notify(tr('请先在「配线」恢复普通双线','Restore double track first'),true);return;}
+          p.transfers=p.transfers.filter(t=>!samePair(t,la,lb)&&(nextKind!=='shared'||!(t.kind==='shared'&&(t.a===la||t.b===la||t.a===lb||t.b===lb))));
+          if(nextKind==='direct')p.transfers.push({a:la,b:lb,kind:'direct',nodes:nextNodes,flip:false});
+          else if(nextKind==='shared')p.transfers.push({a:la,b:lb,kind:'shared',flip:!!nextFlip});
+          if(oldKind==='shared'&&nextKind!=='shared'){
+            const prev=this.initial.platforms.find(q=>q.lid===lb);
+            if(prev&&!this.initial.transfers.some(t=>t.kind==='shared'&&samePair(t,la,lb)))Object.assign(yPlat,copy(prev));
+            else{
+              const floors=this.platformLevels(yPlat).filter(f=>f!==xPlat.floor&&this.D.type(f)===this.D.type(xPlat.floor)&&!p.platforms.some(q=>q.floor===f));
+              if(floors.length)this.moveFloor(p,yPlat,floors.sort((u,v)=>Math.abs(u-xPlat.floor)-Math.abs(v-xPlat.floor))[0]);
+              else{yPlat.x=xPlat.x-36*Math.sin(xPlat.angle);yPlat.y=xPlat.y+36*Math.cos(xPlat.angle);norm(yPlat);}
+            }
           }
+          if(nextKind==='shared'){
+            Object.assign(yPlat,{x:xPlat.x,y:xPlat.y,angle:xPlat.angle,width:xPlat.width});
+            this.moveFloor(p,yPlat,xPlat.floor);
+            this.D.changeForm(xPlat,'island',this.st);this.D.changeForm(yPlat,'island',this.st);this.linked(xPlat,p);
+          }
+        },this.lineName(la)+'⇄'+this.lineName(lb)+' '+tr('改为','→')+(nextKind==='shared'?tr('同台','Shared'):nextKind==='direct'?(nextNodes===2?tr('双节点直连','2×Direct'):tr('单节点直连','1×Direct')):tr('站厅换乘','Hall')));
+      };
+      // 三线及以上：一键智能分组预设 + 可交互站台同台分组 + 重点换乘行内一键切换
+      if(p.platforms.filter(q=>q.lid).length>=3){
+        const presetSpecs=[
+          ['grouped',tr('⚡ 自动分组同台','⚡ Auto grouped'),tr('近角大客流配同台，其余重点直连','Pair aligned lines, direct key links')],
+          ['direct',tr('重点直连（不弯折）','Key direct'),tr('保持原线走向，前2大客流设直连','Keep alignments, direct top 2 pairs')],
+          ['hall',tr('全部站厅分流','All via hall'),tr('零绕行、低造价，统一经站厅换乘','Zero detour, lowest cost')],
+          ['parallel',tr('平行综合枢纽','Parallel hub'),tr('所有站台平行排布，同台+直连','Parallel layout with shared + direct')]
+        ];
+        this.group(tr('一键枢纽方案（自动分组）','One-click hub layouts'),cls('hub-presets',
+          ...presetSpecs.map(([k,lbl,desc])=>h('button',{type:'button',class:'sts-button','data-st':'hub-'+k,onclick:()=>{
+            this.edit(()=>this.D.applyHubPreset(this.g,this.sid,p,k),tr('套用枢纽方案：','Hub preset: ')+lbl);
+            this.fit();this.draw();
+            this.notify(tr('已套用：','Applied: ')+lbl);
+          }},text(lbl,'b'),text(desc,'small')))
+        ));
+        const sharedGroups=p.transfers.filter(t=>t.kind==='shared');
+        const usedShared=new Set(sharedGroups.flatMap(t=>[t.a,t.b]));
+        const groupRows=[];
+        for(const sg of sharedGroups){
+          const pa=p.platforms.find(q=>q.lid===sg.a),pb=p.platforms.find(q=>q.lid===sg.b);
+          groupRows.push(cls('group-row',
+            text(this.D.label(pa?.floor??-2)+' · '+this.lineName(sg.a)+' ⇄ '+this.lineName(sg.b)+' ('+tr('同台','Shared')+')','b'),
+            cls('gr-acts',
+              btn('sg-flip-'+sg.a,tr('翻向','Flip'),()=>this.edit(()=>{sg.flip=!sg.flip;},tr('翻转同台方向','Flip shared'))),
+              btn('sg-un-'+sg.a,tr('拆开','Unpair'),()=>{if(pa&&pb)applyPairChoice(pa,pb,'hall');},'','subtle')
+            )
+          ));
         }
-        if(v==='shared'){
-          Object.assign(y,{x:x.x,y:x.y,angle:x.angle,width:x.width});
-          this.moveFloor(p,y,x.floor);
-          this.D.changeForm(x,'island',this.st);this.D.changeForm(y,'island',this.st);this.linked(x,p);
+        const freeLines=p.platforms.filter(q=>q.lid&&!usedShared.has(q.lid));
+        for(const q of freeLines){
+          groupRows.push(cls('group-row',text(this.D.label(q.floor)+' · '+this.lineName(q.lid)),text(tr('独立站台','Standalone'),'small')));
         }
-      })));
-      const incompatible=[x,y].find(q=>q.track&&q.track!=='normal');
-      if(incompatible){
-        this.body.querySelector('[data-st=transfer-shared]').disabled=true;
-        this.group('',hint(tr('双岛同台需要两线均为普通双线。','Both lines need standard double track.'),true),btn('show-track',this.lineName(incompatible.lid)+' · '+tr('调整配线','Edit tracks'),()=>{this.platform=p.platforms.indexOf(incompatible);this.switchTab('track');},'rail','soft'));
+        this.group(tr('站台同台分组','Platform groups'),...groupRows);
+      }
+      this.pair=clamp(this.pair,0,pairs.length-1);
+      if(pairs.length>1){
+        const shownPairs=this.showAllPairs||pairs.length<=3?pairs:pairs.slice(0,3);
+        this.group(tr('重点换乘（行内直接切换，点标题看详情）','Key transfers (quick toggle or click title)'),
+          ...shownPairs.map(([xPlat,yPlat],idx)=>{
+            const t=p.transfers.find(u=>samePair(u,xPlat.lid,yPlat.lid));
+            const k=t?.kind||'auto',n=t?.nodes===2?2:1;
+            const pf=pairFlow([xPlat,yPlat]);
+            const isSel=idx===this.pair;
+            return cls('pair-row'+(isSel?' is-active':''),
+              h('div',{class:'sts-pr-top',style:{cursor:'pointer'},onclick:()=>{this.pair=idx;this.refresh();}},
+                text(this.lineName(xPlat.lid)+' ⇄ '+this.lineName(yPlat.lid),'b'),
+                text((pf>0?num(pf)+tr('人/h','/h'):tr('低客流','Low'))+' · '+(isSel?tr('详情已展开','Expanded'):tr('看详情 ›','Details ›')),'small')
+              ),
+              cls('pr-btns',
+                toggle('qp-h-'+idx,tr('站厅','Hall'),k==='hall'||k==='auto',()=>applyPairChoice(xPlat,yPlat,'hall')),
+                toggle('qp-d-'+idx,tr('直连','Direct'),k==='direct',()=>applyPairChoice(xPlat,yPlat,'direct',n)),
+                toggle('qp-s-'+idx,tr('同台','Shared'),k==='shared',()=>applyPairChoice(xPlat,yPlat,'shared'))
+              )
+            );
+          }),
+          pairs.length>3?btn('toggle-pairs',this.showAllPairs?tr('收起次要换乘','Show top 3'):tr('展开全部 ','Show all ')+pairs.length+tr(' 组（其余默认站厅）',' pairs'),()=>{this.showAllPairs=!this.showAllPairs;this.refresh();},'','soft'):null
+        );
+      }
+      const [x,y]=pairs[this.pair],a=x.lid,b=y.lid;
+      const info=p.transfers.find(t=>samePair(t,a,b)),kind=info?.kind||'auto',curNodes=info?.nodes===2?2:1;
+      const cmp=this.D.compareTransfers(this.g,this.sid,p,a,b,1);
+      this.group(tr('当前选中详情：','Selected pair: ')+this.lineName(a)+' ⇄ '+this.lineName(b),
+        hint((cmp?tr('当前高峰换乘 ','Current peak ')+num(cmp.peakXfer)+tr(' 人/时 · 夹角 ','/h · Angle ')+cmp.angleDeg+'° · ':'')+this.D.label(x.floor)+' / '+this.D.label(y.floor))
+      );
+      const applyChoice=(nextKind,nextNodes=1,nextFlip=false)=>applyPairChoice(x,y,nextKind,nextNodes,nextFlip);
+      if(cmp?.candidates){
+        const byKey=k=>cmp.candidates.find(c=>c.key===k);
+        const cHall=byKey('hall'),cD1=byKey('direct1'),cD2=byKey('direct2'),cShared=byKey('shared');
+        const dirActive=kind==='direct';
+        const cDir=dirActive?(curNodes===2?cD2:cD1):(cD2?.recommended?cD2:cD1);
+        const makeCard=(c,isOn,onClick,extra=null)=>{
+          if(!c)return null;
+          const loadCls=c.loadPct>=100?'bad':c.loadPct>=85?'warn':'';
+          const el=h('div',{class:'sts-xfer-card'+(isOn?' is-active':'')+(!c.compatible?' is-disabled':''),role:'button',tabindex:c.compatible?0:-1,
+            onmouseenter:()=>{this.hoverTransfer=c;this.draw();},
+            onmouseleave:()=>{if(this.hoverTransfer===c){this.hoverTransfer=null;this.draw();}},
+            onclick:()=>{if(c.compatible)onClick();}
+          },
+            cls('xfer-head',
+              text(c.label,'b'),
+              c.recommended?h('span',{class:'sts-badge is-good'},tr('推荐','Recommended')):null,
+              isOn?h('span',{class:'sts-badge'},tr('当前','Active')):null
+            ),
+            cls('xfer-stats',
+              h('div',null,text(tr('平均换乘','Avg walk')),text(c.walkSec+'s','b')),
+              h('div',null,text(tr('承载上限','Capacity')),text(c.capLabel||'—','b')),
+              h('div',null,text(tr('当前负荷','Load')),h('b',{class:loadCls},c.loadPct+'%'))
+            ),
+            text(tr('预计改造增量：','Est. cost: ')+(c.cost>0?'+'+U.fmtMoney(c.cost,1):tr('低 / 免费','Low / Free')),'small'),
+            !c.compatible&&c.reason?cls('xfer-warn','⚠ '+c.reason):null,
+            c.kind==='shared'&&c.compatible&&c.runSecDelta>0?cls('xfer-warn',
+              '⚠ '+this.lineName(b)+tr(' 运行时间 +',' run +')+c.runSecDelta+'s · '+tr('最小半径 ','min R ')+c.minRadiusBefore+'→'+c.minRadiusAfter+'m'+
+              (c.extraTrains>0?' · '+tr('预计增配车 ','+')+c.extraTrains+tr(' 列',' trains'):'')
+            ):null,
+            extra
+          );
+          return el;
+        };
+        const showExpandDir=curNodes===2||(cD1&&cD1.loadPct>=75);
+        const dirNodesBar=showExpandDir?cls('options',
+          toggle('direct-n1',tr('标准直连 (1.4万/h)','Std (14k/h)'),dirActive?curNodes===1:cDir===cD1,e=>{e?.stopPropagation?.();applyChoice('direct',1);}),
+          toggle('direct-n2',tr('扩容双通道 (2.6万/h)','Dual (26k/h)'),dirActive?curNodes===2:cDir===cD2,e=>{e?.stopPropagation?.();applyChoice('direct',2);})
+        ):null;
+        if(dirNodesBar)dirNodesBar.addEventListener('click',e=>e.stopPropagation());
+        this.group(tr('换乘方案对比','Compare transfer options'),
+          makeCard(cHall,kind==='hall'||kind==='auto',()=>applyChoice('hall')),
+          makeCard(cDir,dirActive,()=>applyChoice('direct',cDir?.nodes||1),dirNodesBar),
+          makeCard(cShared,kind==='shared',()=>applyChoice('shared',1,cShared?.flip))
+        );
       }
       if(kind==='shared'){
-        this.group(tr('双岛四轨 · 方向配对','Cross-platform directions'),
-          this.choices('direction',[[false,tr('同向配对','Same')],[true,tr('反向配对','Reverse')]],!!info.flip,v=>this.edit(()=>{info.flip=v;})),
-          hint(tr('同台会对齐两线位置、走向与层位，替换已有的同台组合。','Platforms align automatically. Replaces any previous pairing.')));
+        const dirRows=cmp?.dirShares?.filter(d=>d.shared)||[];
+        const pairSummary=dirRows.length?dirRows.map(d=>d.from+' ⇄ '+d.to+' ('+d.sec+'s)').join('；'):'';
+        this.group(tr('双岛同台 · 方向配对','Cross-platform directions'),
+          this.choices('direction',[[false,tr('同向配对','Same')],[true,tr('反向配对','Reverse')]],!!info.flip,v=>this.edit(()=>{info.flip=v;},tr('切换同台方向配对','Flip cross-platform'))),
+          pairSummary?hint(tr('当前同台零距离方向：','Zero-walk pairs: ')+pairSummary):null
+        );
       }
-      if(!data)return;
-      this.disclosure('paths',data.label||tr('换乘耗时','Transfer time'),mins(data.min),()=>this.group('',...(data.directions||[]).map(d=>
-        cls('pair',text([d.dirA||['+','−'][d.da],d.dirB||['+','−'][d.db]].join(' → ')),
-          d.shared&&text(tr('同台','Shared'),'small'),text(mins(d.min),'b')))));
     }
     pin(f){
       return toggle('pin-item',f.pinned?tr('已固定 · 自动布置保留','Pinned during auto-place'):tr('自动布置时保留','Keep during auto-place'),!!f.pinned,()=>this.edit(()=>{
@@ -854,8 +1233,17 @@
       if(!f)return;
       this.group('',this.choices('exit',p.exits.map((_,j)=>[j,code(j)]),i,j=>this.select(pick('exit',j))));
       const r=this.report?.exits?.[i];
+      const delta=CM.StationFlow?.exitCoverageDelta?.(this.g,this.sid,p,f);
       const degrees=mod(Math.round((f.angle??Math.atan2(f.y,f.x))*180/PI),360);
       if(r)this.body.append(hint(r.connected?tr('接入步行路网 · 至站厅 ','Walk to hall ')+mins(r.walk):tr('附近没有可到达的步行道路','No nearby walkable route'),!r.connected));
+      if(delta){
+        this.group(tr('覆盖与通道评估','Coverage & tunnel'),cls('exit-delta',
+          h('div',null,text(tr('周边新增覆盖人口','Pop. coverage'),'small'),text('+'+num(delta.addPop),'b')),
+          h('div',null,text(tr('地下通道步行','Underground walk'),'small'),text('+'+delta.underMin.toFixed(1)+' min','b')),
+          h('div',null,text(tr('预计日客流贡献','Est. daily riders'),'small'),text('+'+num(delta.estDaily),'b')),
+          h('div',null,text(tr('距站心距离','From center'),'small'),text(Math.round(Math.hypot(f.x,f.y))+' m','b'))
+        ));
+      }
       if(r?.connected&&r.in!=null)this.body.append(hint(periods()[this.period]+' · '+tr('进站 ','In ')+num(r.in)+tr(' / 出站 ',' / Out ')+num(r.out)+tr(' 人次/时',' p/h')));
       this.group('',this.adjust('exit-angle',tr('站口朝向','Heading'),degrees,0,360,15,'°',v=>this.edit(()=>{f.angle=v*PI/180;}),true),this.alignStreet(f,true),this.location(f),this.pin(f),
         disabled(btn('remove-exit',tr('删除站口','Remove exit'),()=>this.remove('exit',i),'trash','subtle'),p.exits.length<=1));
@@ -949,6 +1337,16 @@
             const display=i<3?mins:num,better=(r[k]-b[k])*(i<3?-1:1);
             return cls('compare',text(title),text(display(b[k])),h('b',{class:better>0?'good':better<0?'bad':''},display(r[k])));
           }));
+      if(r.lineFlows?.length)this.group(tr('各线路进出站 · 人次/时','Boarding & alighting by line · p/h'),
+        cls('compare',text(tr('线路','Line')),text(tr('进站乘车','Board')),text(tr('出站下车','Alight'))),
+        ...r.lineFlows.slice().sort((a,b)=>(b.in+b.out)-(a.in+a.out)).map(lf=>cls('compare',
+          h('span',{style:{display:'inline-flex',alignItems:'center',gap:'5px',minWidth:0}},
+            h('i',{style:{width:'8px',height:'8px',borderRadius:'50%',background:this.lineColor(lf.lid),flex:'none'}}),
+            text(this.lineName(lf.lid))
+          ),
+          text(num(lf.in)+' ('+lf.inPct+'%)'),
+          text(num(lf.out)+' ('+lf.outPct+'%)')
+        )));
       if(r.exits?.some(e=>e.in!=null))this.group(tr('站口分布 · 人次/时','Exit demand · p/h'),
         cls('compare',text(tr('站口','Exit')),text(tr('进站','In')),text(tr('出站','Out'))),
         ...r.exits.map((e,i)=>cls('compare',text(code(i),'b'),text(num(e.in)),text(num(e.out)))));
@@ -1165,7 +1563,7 @@
       });
     }
     paint(t){
-      const ctx=this.ctx,tf=this.transform(this.shown||this),p=this.plan,{point,w,h,scale:s}=tf;
+      const ctx=this.ctx,tf=this.transform(this.shown||this),p=this.compareOriginal?this.initial:this.plan,{point,w,h,scale:s}=tf;
       ctx.clearRect(0,0,w,h);ctx.lineJoin=ctx.lineCap='round';ctx.save();
       const pal=this.D.palette(p,this.lineColor(p.platforms[0].lid));
       const dark=document.documentElement.dataset.theme==='dark',ink=dark?'#dfebf5':'#26425e',edge=dark?'#849cb1':'#9cb5cc';
@@ -1227,7 +1625,19 @@
       }
       for(const a of p.transfers){
         const first=p.platforms.find(v=>v.lid===a.a),second=p.platforms.find(v=>v.lid===a.b);
-        if(a.kind==='direct'&&first&&second&&shown(first.floor)&&shown(second.floor))stroke(ctx,[point(first),point(second)],edge,4,[4,4]);
+        if(a.kind==='direct'&&first&&second&&shown(first.floor)&&shown(second.floor)){
+          const hi=this.tab==='transfer';
+          stroke(ctx,[point(first),point(second)],hi?'#1a8b96':edge,a.nodes===2?6:4,hi?null:[4,4]);
+        }
+      }
+      if(!section&&p.reserve&&p.reserve.kind&&p.reserve.kind!=='none'&&shown(p.reserve.floor??-2)){
+        const [rx,ry]=point({x:0,y:0},p.reserve.floor??-2);
+        const rLen=({S:42,M:62,L:82}[p.reserve.pl]||62)*s,rW=11*s;
+        ctx.save();ctx.translate(rx,ry);ctx.rotate(p.reserve.angle||0);
+        ctx.setLineDash([6,4]);
+        rect(ctx,-rLen,-rW,rLen*2,rW*2,5,'rgba(20,145,155,.12)','#14919b',1.6);
+        ctx.setLineDash([]);
+        ctx.restore();
       }
       const order=p.platforms.map((a,i)=>i).sort((a,b)=>Number(is('platform',a))-Number(is('platform',b)));
       for(const i of order){
@@ -1235,7 +1645,8 @@
         if(!shown(a.floor)||pair&&pair.b===a.lid)continue;
         const ly=this.shape(a),[x,y]=point(a),L=ly.half*s,angle=section?0:a.angle;
         const tint=this.lineColor(a.lid),active=is('platform',i)||(pair&&is('platform',p.platforms.findIndex(q=>q.lid===pair.b)));
-        ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+        const dimOther=(this.tab==='platform'||this.tab==='track')&&p.platforms.length>1&&!active&&!this.compareOriginal;
+        ctx.save();if(dimOther)ctx.globalAlpha=.42;ctx.translate(x,y);ctx.rotate(angle);
         const tall=section?13:Math.max(15,(ly.out+1.9)*2*s);
         const tk=tall/((ly.out+1.9)*2);
         ctx.shadowColor='rgba(18,36,59,.23)';ctx.shadowBlur=7;ctx.shadowOffsetY=3;
@@ -1309,9 +1720,11 @@
         m.full=m.active||places&&!reserved.some(([u,v])=>Math.abs(u-x)<22&&Math.abs(v-y)<22);
         if(m.full)reserved.push([x,y]);
       }
+      const showFixtureDots=this.tab==='facility'||this.tab==='hall'||this.tab==='flow'||this.level!==null||section;
       for(const {f,i,x,y,active,hot,full} of fixtures.reverse()){
         const [name,glyph,color]=kinds[f.kind],tint=hot?C.heavy:color;
         if(!full){
+          if(!showFixtureDots&&!hot)continue;
           dot(ctx,x,y,hot?4:3,tint,'white',.9);
           hit('facility',i,x,y,6);continue;
         }
@@ -1592,7 +2005,7 @@
       on(window,'blur',()=>this.interrupt());on(document,'visibilitychange',()=>{if(document.hidden)this.interrupt();else this.draw();});
       on(this.root,'keydown',e=>{
         e.stopPropagation();if(e.isComposing||e.keyCode===229)return;
-        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)this.back();return;}
+        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)this.back(true);return;}
         if(!this.modal&&(e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();if(!this.applyBtn.disabled&&!e.repeat)this.apply();return;}
         if(e.key==='Tab'){
           const nav=[...(this.modal||this.root).querySelectorAll('button:not(:disabled),input,select')].filter(b=>b.offsetWidth&&b.offsetHeight);
@@ -1826,7 +2239,7 @@
   let current=null;
   CM.StationStudio={
     active:()=>!!current,
-    open(ui,sid,tab='platform'){
+    open(ui,sid,tab='overview'){
       const g=ui.g(),st=(g?.draft?.net||g?.net)?.stations?.[sid];
       if(!st||st.v||st.portal||current)return;
       if(g.jumping||g.pending||g.draft?.liveSnap){ui.toast(tr('请等待结算或拖动结束','Finish the current action first'),'info');return;}

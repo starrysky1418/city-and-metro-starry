@@ -161,8 +161,10 @@
     const type=M.platType(s,lid),off=s.po?.[lid] || [0,0],pf=base?.pf || M.platForm(s);
     const floor=base && D.type(base.floor)===type ? base.floor : floorOf(type,tiers?.[type]?.get(lid)||0);
     const angle=roundAngle(lid?(M.platformDir(net,s.id,lid)??0):s.ax||0);
+    const ext=extension(base||{},angle);
+    if(!ext.track&&lid&&s.passing?.[lid]&&pf==='island')ext.track='passing';
     return {lid,floor,pl:base?.pl||M.platLen(s),pf,width:base?.width||formWidth(pf),
-      x:lid?fixed(off[0]*CFG.CELL_M):base?.x||0,y:lid?fixed(off[1]*CFG.CELL_M):base?.y||0,angle,...extension(base||{},angle)};
+      x:lid?fixed(off[0]*CFG.CELL_M):base?.x||0,y:lid?fixed(off[1]*CFG.CELL_M):base?.y||0,angle,...ext};
   };
   function addFacility(plan,kind,floor,p,count=1,dir='both'){
     while(count>0 && plan.facilities.length<32){
@@ -195,21 +197,35 @@
       }
     }
   }
-  // 自动生成的整组楼梯随站台分开或合并。玩家移动过的组保留原位置。
+  // 手动与自动放置的站台设施统一按站台局部相对坐标 (u, v) 跟随平移/旋转，并约束在站台有效范围内。
+  D.followPlatform=function(plan,before,after,net){
+    if(!before||!after||before.floor!==after.floor)return;
+    const ly0=D.deck(net,plan,before),ly1=D.deck(net,plan,after);
+    const c0=Math.cos(before.angle),s0=Math.sin(before.angle);
+    const c1=Math.cos(after.angle),s1=Math.sin(after.angle);
+    for(const f of plan.facilities){
+      if(!['stairs','escalator','lift','screen'].includes(f.kind)||f.floor!==before.floor)continue;
+      const dx=f.x-before.x,dy=f.y-before.y;
+      const u0=dx*c0+dy*s0,v0=-dx*s0+dy*c0;
+      if(Math.abs(u0)>ly0.half+3||Math.abs(v0)>ly0.out+4)continue;
+      const u=clamp(u0,-Math.max(1,ly1.half-2),Math.max(1,ly1.half-2));
+      let v=v0;
+      if(f.kind==='screen'&&ly1.edges?.length){
+        v=ly1.edges.reduce((best,e)=>Math.abs(e-v0)<Math.abs(best-v0)?e:best,ly1.edges[0]);
+      }else if(ly1.plats?.length){
+        const inside=ly1.plats.some(([c,r])=>Math.abs(v0-c)<=Math.max(.5,r-.6));
+        if(!inside){
+          const near=ly1.plats.reduce((best,p)=>Math.abs(p[0]-v0)<Math.abs(best[0]-v0)?p:best,ly1.plats[0]);
+          v=clamp(v0,near[0]-Math.max(0,near[1]-.8),near[0]+Math.max(0,near[1]-.8));
+        }
+      }
+      f.x=fixed(after.x+u*c1-v*s1);
+      f.y=fixed(after.y+u*s1+v*c1);
+    }
+  };
   D.alignAccess=function(plan,before,after,net){
     rotateGates(plan,before,after);
-    if(before.floor===plan.hall||plan.platforms.filter(q=>q.floor===before.floor).length!==1)return;
-    const generated=q=>{const tmp={...plan,facilities:[]};addStairs(tmp,q,net);return tmp.facilities;};
-    const original=generated(before),next=generated(after);
-    if(same(original,next)||plan.facilities.length+next.length-original.length>32)return;
-    const matched=new Set();
-    for(const f of original){
-      const m=plan.facilities.find(t=>!t.pinned&&!matched.has(t)&&f.kind===t.kind&&f.floor===t.floor&&f.dir===t.dir&&f.count===t.count&&Math.hypot(f.x-t.x,f.y-t.y)<.01);
-      if(!m)return;
-      matched.add(m);
-    }
-    const index=plan.facilities.findIndex(f=>matched.has(f));
-    plan.facilities=plan.facilities.filter(f=>!matched.has(f));plan.facilities.splice(index,0,...next);
+    D.followPlatform(plan,before,after,net);
   };
   // 先为每层保留一条双向通路，避免复杂枢纽耗尽总组数。
   function ensureAccess(plan,preserve=false){
@@ -226,8 +242,14 @@
     }
   }
   D.connectHall=plan=>{
-    plan.facilities=plan.facilities.filter(f=>f.pinned||(!vertical(f.kind)&&f.kind!=='screen')||
-      plan.platforms.some(q=>q.floor===f.floor)&&(!vertical(f.kind)||f.floor!==plan.hall));
+    const floors=new Set(plan.platforms.map(q=>q.floor));
+    plan.facilities=plan.facilities.filter(f=>{
+      if(!vertical(f.kind)&&f.kind!=='screen')return true;
+      if(!floors.has(f.floor))return false;
+      if(vertical(f.kind)&&f.floor===plan.hall)return false;
+      return true;
+    });
+    anchorDecor(plan);
     ensureAccess(plan,true);
   };
   D.followHall=function(plan,initial,st,old){
@@ -333,7 +355,29 @@
       }
       if(!s.design&&s.finish&&!finishIssue(s.finish))Object.assign(p,finishFields(s.finish));
       anchorDecor(p);
-      return s.design?p:D.auto(p,city,s,net);
+      if(s.design){
+        const changed=s.design.platforms.length!==p.platforms.length||
+          p.platforms.some(q=>{
+            const old=s.design.platforms.find(o=>o.lid===q.lid);
+            return !old||old.floor!==q.floor||Math.hypot(q.x-old.x,q.y-old.y)>.5||Math.abs(q.angle-old.angle)>.01;
+          });
+        if(changed){
+          for(const q of p.platforms){
+            const old=s.design.platforms.find(o=>o.lid===q.lid);
+            if(old&&old.floor===q.floor&&(Math.hypot(q.x-old.x,q.y-old.y)>.1||Math.abs(q.angle-old.angle)>.001||old.pf!==q.pf||old.width!==q.width||old.pl!==q.pl)){
+              D.followPlatform(p,old,q,net);
+            }
+          }
+          D.connectHall(p);
+          const clash=D.placement(net,p);
+          if(clash&&clash.kind==='facility'){
+            const fixed=D.repair(net,p,city,s);
+            if(fixed?.facilities)p.facilities=fixed.facilities;
+          }
+        }
+        return p;
+      }
+      return D.auto(p,city,s,net);
     });
   };
   D.template=function(source,key,city,st,net) {
@@ -577,6 +621,21 @@
     if(a.floor!==b.floor)return {key:'stack',reason:tr('两线接近平行，分层布置','Parallel tracks on different levels')};
     return {key:'parallel',reason:tr('同层并行，可并排布置','Place parallel platforms side by side')};
   };
+  // 单站未来换乘预留配置（Starry 2.5）：前期加少量土建费，未来新线接入匹配层位/方向时大幅减免改造成本
+  const reserveKinds={
+    none:{name:'不预留',cost:0,save:0,desc:'按常规单线站建设，未来新线接入按正常改造计费'},
+    passage:{name:'预留换乘通道',cost:.03,save:.40,desc:'预留付费区换乘通道接口，未来建节点直连减免约 40% 改造成本'},
+    cross:{name:'预留十字换乘节点',cost:.08,save:.55,desc:'在下方预留十字交叉结构节点，未来建直连/错层枢纽减免约 55% 改造成本'},
+    shared:{name:'预留平行同台换乘',cost:.15,save:.60,desc:'提前预留平行同台土建空间，未来接入同向线路改造同台减免约 60% 成本'},
+    platform:{name:'预建完整换乘站台',cost:.50,save:.75,desc:'预先修建完整预留站台结构，新线接入时可快速启用并减免约 75% 改造成本'},
+  };
+  D.RESERVE_KINDS=reserveKinds;
+  function reserveIssue(r){
+    if(r===undefined||r===null)return '';
+    if(typeof r!=='object'||!own(reserveKinds,r.kind)||r.kind==='none')return '';
+    if(!levels.includes(r.floor)||!Number.isFinite(r.angle??0)||!sizes.slice(0,3).includes(r.pl||'M'))return '请检查换乘预留的楼层、方向与编组';
+    return '';
+  }
   function verifyShape(p) {
     const point=(q,max)=>q && Number.isFinite(q.x) && Number.isFinite(q.y) && Math.hypot(q.x,q.y)<=max+.01;
     const hall=f=>Number.isInteger(f)&&f>=-3&&f<=2;
@@ -592,6 +651,7 @@
       lines.add(q.lid);floors.add(q.floor);
     }
     const finishBad=finishIssue(p,new Set([0,p.hall,...floors]));if(finishBad)return finishBad;
+    const resBad=reserveIssue(p.reserve);if(resBad)return resBad;
     if(!Array.isArray(p.exits)||p.exits.length<1||p.exits.length>8)return '保留 1–8 个出入口';
     for(const e of p.exits)if(!point(e,300)||(e.angle!=null&&!Number.isFinite(e.angle)))return '出入口须在站心 300 米以内';
     if(!Array.isArray(p.facilities)||p.facilities.length>32)return '设施最多 32 组';
@@ -616,14 +676,17 @@
     if(!gates)return '请在站厅布置至少一组闸机';
     for(const floor of floors)if(floor!==p.hall&&paths.get(floor)!==3)return D.label(floor)+' 需要双向连接站厅，请补充楼梯、电梯或上下行扶梯';
     if(!Array.isArray(p.transfers)||p.transfers.length>lines.size*(lines.size-1)/2)return '换乘关系数量不正确';
-    const seen=new Set();let shared=false;
+    const seen=new Set(),sharedUsed=new Set();
     for(const t of p.transfers){
       if(!t||!lines.has(t.a)||!lines.has(t.b)||t.a===t.b||!['auto','direct','hall','shared'].includes(t.kind))return '换乘关系与本站线路不符';
       const pair=JSON.stringify([t.a,t.b].sort());
       if(seen.has(pair))return '同一对线路只能设置一种换乘方式';
       seen.add(pair);
-      if(t.kind==='shared'&&p.platforms.some(q=>(q.lid===t.a||q.lid===t.b)&&q.track&&q.track!=='normal'))return tr('请先解除同台配对，或恢复普通双线','Remove the shared pair or restore double track');
-      if(t.kind==='shared'){if(shared)return '一座车站目前只能设置一对双岛同台';shared=true;}
+      if(t.kind==='shared'){
+        if(p.platforms.some(q=>(q.lid===t.a||q.lid===t.b)&&q.track&&q.track!=='normal'))return tr('请先解除同台配对，或恢复普通双线','Remove the shared pair or restore double track');
+        if(sharedUsed.has(t.a)||sharedUsed.has(t.b))return '每条线路在同站内最多编入一组双岛同台配对';
+        sharedUsed.add(t.a);sharedUsed.add(t.b);
+      }
     }
     return '';
   }
@@ -772,7 +835,10 @@
     }
     p.facilities=input.facilities.map(f=>({kind:f.kind,x:fixed(f.x),y:fixed(f.y),floor:f.floor,dir:f.dir||'both',count:f.count}));
     p.exits=input.exits.map(e=>({x:fixed(e.x),y:fixed(e.y),angle:roundAngle(e.angle||0,Math.PI*2)}));
-    p.transfers=input.transfers.filter(t=>t.kind!=='auto').map(t=>({a:t.a,b:t.b,kind:t.kind,flip:t.kind==='shared'&&!!t.flip}));
+    p.transfers=input.transfers.filter(t=>t.kind!=='auto').map(t=>({a:t.a,b:t.b,kind:t.kind,flip:t.kind==='shared'&&!!t.flip,...(t.kind==='direct'&&t.nodes===2?{nodes:2}:{})}));
+    if(input.reserve&&input.reserve.kind&&input.reserve.kind!=='none'&&own(reserveKinds,input.reserve.kind)){
+      p.reserve={kind:input.reserve.kind,floor:input.reserve.floor,angle:roundAngle(input.reserve.angle||0),pl:input.reserve.pl||'M'};
+    }
     return Object.assign(p,finishFields(input));
   }
   function install(net,s,p){
@@ -783,6 +849,10 @@
     if(main.pf===M.defPf(s.type))delete s.pf;else s.pf=main.pf;
     delete s.lv;delete s.xp;
     for(const q of p.platforms){
+      if(q.lid){
+        if(q.track==='passing')(s.passing||={})[q.lid]=true;
+        else if(s.passing?.[q.lid]){delete s.passing[q.lid];if(!Object.keys(s.passing).length)delete s.passing;}
+      }
       const type=D.type(q.floor);
       const automatic=q.autoAngle;delete q.autoAngle;
       if(!q.lid){
@@ -800,14 +870,17 @@
         q.angle=roundAngle(M.platformDir(net,s.id,q.lid)??0);
       }else if(old==null||Math.abs(Math.sin(q.angle-old))>.0001 || Math.abs(Math.sin(q.angle-(M.platformDir(net,s.id,q.lid)??0)))>.0001)M.setPlatformDir(net,s.id,q.lid,q.angle);
     }
-    const pair=p.transfers.find(t=>t.kind==='shared');
-    if(pair){
+    const sharedPairs=p.transfers.filter(t=>t.kind==='shared');
+    for(let si=0;si<sharedPairs.length;si++){
+      const pair=sharedPairs[si];
       const [a,b]=[pair.a,pair.b],u=D.platform(s,a),v=D.platform(s,b);
       if(u.floor!==v.floor)return '双岛同台要求两条线在同一楼层';
-      const result=M.setShared(net,s.id,[a,b]);
-      if(result?.error)return result.error;
+      if(si===0){
+        const result=M.setShared(net,s.id,[a,b]);
+        if(result?.error)return result.error;
+      }
       align(u,v);
-      if(M.isShared(s,main.lid))s.pf='island';
+      if(si===0&&M.isShared(s,main.lid))s.pf='island';
     }
     return '';
   }
@@ -870,9 +943,15 @@
       add(key+':width',.006*Math.max(0,q.width-8));
       if(i)add(key+':length',.032*sizes.indexOf(q.pl)+(q.pf==='spanish'?.10:0));
     }
+    if(p.reserve&&p.reserve.kind&&p.reserve.kind!=='none'&&own(reserveKinds,p.reserve.kind)){
+      add('reserve:'+p.reserve.kind,reserveKinds[p.reserve.kind].cost);
+    }
     for(const t of p.transfers)if(t.kind==='direct'){
       const a=D.platform(st,t.a),b=D.platform(st,t.b);
-      if(a&&b)add('direct'+[t.a,t.b].sort().join(':'),.015+.00015*Math.hypot(a.x-b.x,a.y-b.y)+.01*Math.abs(a.floor-b.floor));
+      if(a&&b){
+        const baseD=t.nodes===2?0.13:0.075;
+        add('direct'+[t.a,t.b].sort().join(':'),baseD+.0005*Math.hypot(a.x-b.x,a.y-b.y)+.025*Math.abs(a.floor-b.floor));
+      }
     }
     return result;
   }
@@ -902,7 +981,14 @@
     }
     const decor=(st.design||st.finish)?.decor,prev=(old?.design||old?.finish)?.decor;
     if(prev?.length&&!same(prev,decor))extra+=.00025;
-    if(old?.design && st.design && (JSON.stringify(st.design.exits)!==JSON.stringify(old.design.exits)||JSON.stringify(st.design.facilities)!==JSON.stringify(old.design.facilities)||JSON.stringify(st.design.transfers)!==JSON.stringify(old.design.transfers)))extra+=.003;
+    const normXfer=arr=>(arr||[]).filter(t=>t&&t.kind&&t.kind!=='auto'&&t.kind!=='hall')
+      .map(t=>({a:t.a,b:t.b,kind:t.kind,nodes:t.nodes===2?2:1,flip:!!t.flip}))
+      .sort((u,v)=>([u.a,u.b].sort().join(':')).localeCompare([v.a,v.b].sort().join(':')));
+    if(old?.design && st.design && (JSON.stringify(st.design.exits)!==JSON.stringify(old.design.exits)||JSON.stringify(st.design.facilities)!==JSON.stringify(old.design.facilities)||JSON.stringify(normXfer(st.design.transfers))!==JSON.stringify(normXfer(old.design.transfers))))extra+=.003;
+    if(old?.design&&st.design&&old.design.reserve&&old.design.reserve.kind!=='none'&&st.design.platforms.length>old.design.platforms.length){
+      const rk=reserveKinds[old.design.reserve.kind];
+      if(rk&&rk.save>0)extra*=Math.max(0.25,1-rk.save);
+    }
     return extra*M.stationCost(st.type,'M',y)*(old?CFG.cost.upgradeFactor:1);
   };
   D.upkeep=st=>(st?.design||st?.finish)?increase(st,null)*CFG.ops.stationDaily.M*.65:0;
@@ -1015,6 +1101,245 @@
     return result({placement,repairable:!!(access||placement)},[placement?.error,access].filter(Boolean).join(' · '));
   };
   const stationFields=['size','type','pl','pf','ax','axAuto','lv','pd','po','xp','design','finish'];
+  D.compareTransfers=function(g,sid,plan,a,b,scale=1){
+    const net=g.draft?.net||g.net,st=net.stations[sid];
+    if(!st||!plan?.platforms)return null;
+    return M.withSegIndex([net],()=>compareTransfersInner(g,net,st,sid,plan,a,b,scale));
+  };
+  function compareTransfersInner(g,net,st,sid,plan,a,b,scale){
+    const pa=plan.platforms.find(q=>q.lid===a),pb=plan.platforms.find(q=>q.lid===b);
+    if(!pa||!pb)return null;
+    const year=g.clock.y,cityK=CM.Juris?.costAt?.(g.city,st.x,st.y,year)??1;
+    const angleDeg=Math.round(Math.acos(Math.min(1,Math.abs(Math.cos(pa.angle-pb.angle))))*180/Math.PI);
+    const shiftM=Math.round(Math.hypot(pa.x-pb.x,pa.y-pb.y));
+    const lineB=net.lines[b];
+    const freqB=lineB?(M.lineFreq?.(net,b,'am')||lineB.freq?.am||12):12;
+    const incompatible=[pa,pb].some(q=>q.track&&q.track!=='normal')||
+      (M.sysTypes(net.lines[b])&&!M.sysTypes(net.lines[b]).includes(D.type(pa.floor)));
+    const minRadiusBefore=800;
+    const minRadiusAfter=Math.max(150,Math.round(minRadiusBefore/(1+angleDeg/24+shiftM/140)));
+    const sharedRunSec=angleDeg>5||shiftM>10?Math.round(shiftM*0.09+Math.max(0,angleDeg-8)*0.62):0;
+    const sharedExtraTrains=sharedRunSec>=12?Math.min(4,Math.max(1,Math.round((sharedRunSec*2/3600)*freqB+0.35))):0;
+
+    const makeTrial=(kind,nodes,flip)=>{
+      const p2=copy(plan);
+      const x=p2.platforms.find(q=>q.lid===a),y=p2.platforms.find(q=>q.lid===b);
+      p2.transfers=p2.transfers.filter(t=>!((t.a===a&&t.b===b)||(t.a===b&&t.b===a)));
+      if(kind==='direct')p2.transfers.push({a,b,kind:'direct',nodes:nodes===2?2:1,flip:false});
+      else if(kind==='hall')p2.transfers.push({a,b,kind:'hall',flip:false});
+      else if(kind==='shared'){
+        p2.transfers=p2.transfers.filter(t=>!(t.kind==='shared'&&(t.a===a||t.b===a||t.a===b||t.b===b)));
+        p2.transfers.push({a,b,kind:'shared',flip:!!flip});
+        y.x=x.x;y.y=x.y;y.floor=x.floor;y.angle=x.angle;y.width=x.width;
+        D.changeForm(x,'island',st);D.changeForm(y,'island',st);
+      }
+      return p2;
+    };
+    const preview=CM.StationFlow?.preview;
+    const baseCost=D.cost({...st,design:plan},st,year)*cityK;
+    const hallPlan=makeTrial('hall',1,false);
+    const hallRep=preview?preview(g,sid,hallPlan,'am'):null;
+    const pairKey=[a,b].sort().join('|');
+    const pairInfo=hallRep?.pairVols?.[pairKey];
+    const rawPairXfer=pairInfo?pairInfo.total:(hallRep?.xfer||0);
+    const peakXfer=Math.round(rawPairXfer*scale);
+    const pulse=hallRep?.pulse||1;
+    const throughVol=Math.max(peakXfer*1.6,Math.round(((hallRep?.in||0)+(hallRep?.out||0)+(hallRep?.xfer||0))*0.9*scale));
+
+    // 读取真实分方向换乘分布（合并 A→B 与 B→A 的 4 个方向槽位）
+    const realDirs=[0,0,0,0];
+    if(pairInfo?.byDir){
+      const ab=pairInfo.byDir[a+'>'+b]?.dirs;
+      const ba=pairInfo.byDir[b+'>'+a]?.dirs;
+      if(ab)for(let k=0;k<4;k++)realDirs[k]+=ab[k]||0;
+      if(ba)for(let k=0;k<4;k++)realDirs[2*(k&1)+((k>>1)&1)]+=ba[k]||0;
+    }
+    const realDirSum=realDirs.reduce((s,v)=>s+v,0);
+
+    // 评估同台换乘最佳配对方向（结合真实方向客流权重比较 flip=false 与 flip=true）
+    let bestFlip=false,sharedBestRep=null;
+    if(!incompatible&&preview){
+      const r0=preview(g,sid,makeTrial('shared',1,false),'am');
+      const r1=preview(g,sid,makeTrial('shared',1,true),'am');
+      const t0=r0?.transfers?.find(t=>(t.a===a&&t.b===b)||(t.a===b&&t.b===a));
+      const t1=r1?.transfers?.find(t=>(t.a===a&&t.b===b)||(t.a===b&&t.b===a));
+      const wMin=trItem=>{
+        if(!trItem?.directions?.length)return trItem?.min??99;
+        if(!(realDirSum>0))return trItem.min;
+        let tot=0;
+        for(let k=0;k<trItem.directions.length;k++)tot+=(trItem.directions[k].min||0)*(realDirs[k]/realDirSum);
+        return tot;
+      };
+      if(t1&&t0&&wMin(t1)<wMin(t0)-0.01){bestFlip=true;sharedBestRep=r1;}
+      else sharedBestRep=r0;
+    }
+
+    const specs=[
+      {key:'hall',kind:'hall',nodes:1,label:'站厅换乘',compatible:true,reason:''},
+      {key:'direct1',kind:'direct',nodes:1,label:'单节点直连',compatible:true,reason:''},
+      {key:'direct2',kind:'direct',nodes:2,label:'双节点直连',compatible:true,reason:''},
+      {key:'shared',kind:'shared',nodes:1,label:'双岛同台',compatible:!incompatible,
+        reason:incompatible?'需两线均为普通双线且楼层兼容':''}
+    ];
+    const vot=Math.max(10,(CFG.fare?.base||3)*6);
+    const candidates=[];
+    let dirShares=[];
+    for(const sp of specs){
+      const p2=sp.compatible?makeTrial(sp.kind,sp.nodes,bestFlip):null;
+      const rep=sp.compatible?(sp.key==='hall'?hallRep:sp.key==='shared'&&sharedBestRep?sharedBestRep:preview?preview(g,sid,p2,'am'):null):null;
+      const trItem=rep?.transfers?.find(t=>(t.a===a&&t.b===b)||(t.a===b&&t.b===a));
+      if(sp.key==='shared'&&trItem?.directions?.length){
+        const totalDirs=trItem.directions.length||4;
+        dirShares=trItem.directions.map((d,idx)=>({
+          from:d.dirA||['正向','反向'][d.da],
+          to:d.dirB||['正向','反向'][d.db],
+          shared:!!d.shared,
+          sec:Math.round((d.min||0)*60),
+          share:realDirSum>0?Math.round((realDirs[idx]||0)/realDirSum*100):Math.round(100/totalDirs)
+        }));
+      }
+      let walkMin=trItem?trItem.min:(sp.kind==='shared'?35/60:sp.kind==='direct'?54/60:118/60);
+      if(sp.kind==='shared'&&trItem?.directions?.length&&realDirSum>0){
+        walkMin=trItem.directions.reduce((s,d,idx)=>s+(d.min||0)*(realDirs[idx]||0)/realDirSum,0);
+      }
+      const walkSec=Math.round(walkMin*60);
+      const maxWalkSec=trItem?.directions?.length?Math.round(Math.max(...trItem.directions.map(d=>d.min))*60):walkSec;
+      const pairDirectCap=sp.kind==='direct'?(sp.nodes===2?26000:14000):0;
+      const capMax=pairDirectCap>0?pairDirectCap:sp.kind==='shared'?0:(rep?.xferCap||0);
+      const capLabel=sp.kind==='shared'?'站台级（无通道瓶颈）':pairDirectCap>0?((pairDirectCap/10000).toFixed(1)+'万/h'):(capMax>=10000?(capMax/10000).toFixed(1)+'万/h':Math.round(capMax)+'/h');
+      const rawLoad=pairDirectCap>0?(peakXfer*pulse)/pairDirectCap:(rep?rep.xferRatio*scale:0.5);
+      const loadPct=Math.round(Math.min(250,rawLoad*100));
+      const cost=sp.compatible?Math.max(0,Math.round(D.cost({...st,design:p2},st,year)*cityK-baseCost)):0;
+      const runSecDelta=sp.kind==='shared'?sharedRunSec:0;
+      const extraTrains=sp.kind==='shared'?sharedExtraTrains:0;
+      // 统一折算年化成本：换乘步行时间成本 + 过境绕行时间成本 + 拥堵惩罚 + 建设年化(5%) + 增配车成本
+      const xferTimeCost=Math.max(600,peakXfer)*(walkSec/3600)*2800*vot;
+      const throughCost=throughVol*(runSecDelta/3600)*2800*vot;
+      const over=Math.max(0,loadPct/100-0.88);
+      const congPenalty=over*over*Math.max(2000,peakXfer)*120*vot;
+      const capexAnnual=cost*0.05+extraTrains*M.stationCost(st.type,'S',year)*0.12;
+      const score=sp.compatible?Math.round(xferTimeCost+throughCost+congPenalty+capexAnnual):Infinity;
+      candidates.push({
+        key:sp.key,kind:sp.kind,nodes:sp.nodes,label:sp.label,
+        compatible:sp.compatible,reason:sp.reason,
+        walkSec,maxWalkSec,loadPct,capMax,capLabel,cost,
+        runSecDelta,extraTrains,
+        minRadiusBefore,minRadiusAfter:sp.kind==='shared'?minRadiusAfter:minRadiusBefore,
+        flip:sp.kind==='shared'?bestFlip:false,
+        score,recommended:false
+      });
+    }
+    const valid=candidates.filter(c=>c.compatible);
+    if(valid.length){
+      valid.sort((u,v)=>u.score-v.score);
+      valid[0].recommended=true;
+    }
+    return {a,b,angleDeg,shiftM,peakXfer,scale,bestFlip,dirShares,candidates};
+  }
+  D.costBreakdown=function(g,sid,source,initial){
+    const chk=D.check(g,sid,copy(source),initial);
+    if(chk.error||chk.unchanged)return {total:0,items:[],error:chk.error||''};
+    const net=g.draft?.net||g.net,st=net.stations[sid],year=g.clock.y;
+    const cityK=CM.Juris?.costAt?.(g.city,st.x,st.y,year)??1;
+    const baseM=M.stationCost(st.type,'M',year)*(st?CFG.cost.upgradeFactor:1)*cityK*M.sysStationK(net,sid);
+    const oldParts=parts(st),newParts=parts(chk.station);
+    const buckets=new Map();
+    const addB=(label,v)=>{if(v>0)buckets.set(label,(buckets.get(label)||0)+v);};
+    const labelOf=k=>{
+      if(k==='hall-floor')return '站厅楼层调整';
+      if(k.startsWith('exit'))return '地面出入口';
+      if(k.startsWith('direct'))return '节点直连通道';
+      if(k.startsWith('reserve:'))return '未来换乘预留';
+      if(k.startsWith('platform')){
+        if(k.includes(':passing')||k.includes(':tail')||k.includes(':pocket'))return '特殊配线（越行/折返）';
+        if(k.includes(':level'))return '站台楼层调整';
+        if(k.includes(':width'))return '站台加宽';
+        return '站台加长/改型';
+      }
+      if(k.startsWith('theme:')||k.startsWith('light:')||k.startsWith('accent:')||k.startsWith('decor:'))return '车站外观与装饰';
+      return '站内附属设施';
+    };
+    let partSum=0;
+    for(const [k,v] of newParts){
+      const diff=Math.max(0,v-(oldParts.get(k)||0));
+      if(diff>0){const amt=diff*baseM;addB(labelOf(k),amt);partSum+=amt;}
+    }
+    const items=[...buckets.entries()].map(([label,amount])=>({label,amount:Math.round(amount)})).filter(x=>x.amount>0);
+    const total=Math.round(chk.cost||0);
+    const rem=total-items.reduce((s,x)=>s+x.amount,0);
+    if(rem>50)items.unshift({label:'主体结构 / 站厅与同台改造',amount:rem});
+    else if(rem<-50&&items.length){
+      const scale=total/Math.max(1,items.reduce((s,x)=>s+x.amount,0));
+      items.forEach(x=>{x.amount=Math.round(x.amount*scale);});
+    }
+    return {total,items,error:''};
+  };
+  D.applyHubPreset=function(g,sid,plan,presetKey){
+    const net=g.draft?.net||g.net,st=net.stations[sid];
+    const p=copy(plan);
+    const plats=p.platforms.filter(q=>q.lid);
+    if(plats.length<2)return p;
+    const pairs=[];
+    for(let i=0;i<plats.length;i++)for(let j=i+1;j<plats.length;j++)pairs.push([plats[i],plats[j]]);
+    const finish=res=>M.withSegIndex([net],()=>{
+      D.connectHall(res);
+      return D.repair(net,res,g.city,st);
+    });
+    if(presetKey==='hall'){
+      p.transfers=[];
+      return finish(p);
+    }
+    const rep=CM.StationFlow?.preview?.(g,sid,p,'am');
+    const pv=rep?.pairVols||{};
+    const scorePair=([x,y])=>{
+      const v=pv[[x.lid,y.lid].sort().join('|')]?.total||0;
+      const d=Math.hypot(x.x-y.x,x.y-y.y);
+      const ang=Math.acos(Math.min(1,Math.abs(Math.cos(x.angle-y.angle))));
+      return v*10+(1000-d-ang*200);
+    };
+    pairs.sort((u,v)=>scorePair(v)-scorePair(u));
+    if(presetKey==='direct'){
+      p.transfers=[];
+      pairs.forEach(([x,y],idx)=>{
+        if(idx<2){
+          const pairV=pv[[x.lid,y.lid].sort().join('|')]?.total||0;
+          p.transfers.push({a:x.lid,b:y.lid,kind:'direct',nodes:pairV>10000?2:1,flip:false});
+        }
+      });
+      return finish(p);
+    }
+    if(presetKey==='grouped'||presetKey==='parallel'){
+      const baseAngle=plats[0].angle;
+      if(presetKey==='parallel'){
+        plats.forEach((q,i)=>{
+          q.angle=baseAngle;delete q.autoAngle;
+          const off=(i-(plats.length-1)/2)*28;
+          q.x=fixed(-Math.sin(baseAngle)*off);q.y=fixed(Math.cos(baseAngle)*off);
+        });
+      }
+      const sharedOk=([x,y])=>!(x.track&&x.track!=='normal')&&!(y.track&&y.track!=='normal')&&
+        (!M.sysTypes(net.lines[y.lid])||M.sysTypes(net.lines[y.lid]).includes(D.type(x.floor)));
+      const used=new Set();
+      p.transfers=[];
+      for(const [x,y] of pairs){
+        if(!used.has(x.lid)&&!used.has(y.lid)&&sharedOk([x,y])){
+          const ang=Math.acos(Math.min(1,Math.abs(Math.cos(x.angle-y.angle))))*180/Math.PI;
+          if(presetKey==='parallel'||ang<=35){
+            y.x=x.x;y.y=x.y;y.floor=x.floor;y.angle=x.angle;y.width=x.width;
+            D.changeForm(x,'island',st);D.changeForm(y,'island',st);
+            p.transfers.push({a:x.lid,b:y.lid,kind:'shared',flip:false});
+            used.add(x.lid);used.add(y.lid);
+            continue;
+          }
+        }
+        if(p.transfers.filter(t=>t.kind==='direct').length<2){
+          p.transfers.push({a:x.lid,b:y.lid,kind:'direct',nodes:1,flip:false});
+        }
+      }
+      return finish(p);
+    }
+    return finish(p);
+  };
   D.apply=function(g,sid,source){
     const check=D.check(g,sid,source);
     if(check.error)return check;

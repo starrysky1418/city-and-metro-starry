@@ -685,7 +685,28 @@
     const g=this.g(), self=this, net=g.draft?.net||g.net, s=net.stations[id];
     const lines=M.stationLines(net,id).map(lid=>net.lines[lid]).filter(Boolean);
     const b=h('div',{class:'station-build'});
-    if(!s.portal && CM.StationStudio){
+    if(!s.portal && g.ruleset === 'lite'){
+      const sizes = M.sizeList(g.clock.y, s.size);
+      const szNames = { S: '小型', M: '中型', L: '大型', XL: '超大型' };
+      const plNames = { S: '4 节', M: '6 节', L: '8 节' };
+      const curPl = M.platLen(s);
+      b.appendChild(h('div', { class: 'callout', style: { marginBottom: '8px' } }, ic('sparkle', 15),
+        h('div', { class: 'ct' }, '简洁规划模式：站内换乘、闸机与扶梯已自动托管，只需按需调整站厅规模与站台编组。')));
+      b.appendChild(h('div', { class: 'small muted', style: { marginBottom: '4px' } }, '站厅规模（决定进出站与换乘上限）'));
+      b.appendChild(h('div', { class: 'row', style: { gap: '6px', marginBottom: '8px', flexWrap: 'wrap' } },
+        sizes.map(sz => h('button', { class: 'btn sm' + (s.size === sz ? ' primary' : ''), onclick: () => {
+          if (s.size === sz) return;
+          g.edit(n => { if (n.stations[id]) n.stations[id].size = sz; });
+          self.refreshObjectPage?.();
+        } }, szNames[sz] || sz))));
+      b.appendChild(h('div', { class: 'small muted', style: { marginBottom: '4px' } }, '站台编组长度'));
+      b.appendChild(h('div', { class: 'row', style: { gap: '6px', marginBottom: '8px', flexWrap: 'wrap' } },
+        ['S', 'M', 'L'].map(pl => h('button', { class: 'btn sm' + (curPl === pl ? ' primary' : ''), onclick: () => {
+          if (curPl === pl) return;
+          g.edit(n => { if (n.stations[id]) n.stations[id].pl = pl; });
+          self.refreshObjectPage?.();
+        } }, plNames[pl]))));
+    }else if(!s.portal && CM.StationStudio){
       const plan=s.design,D=CM.StationDesign,look=plan||s.finish;
       const summary=plan
         ? D.label(plan.hall)+civicText(' 站厅 · ',' hall · ')+plan.platforms.length+civicText(' 组站台 · ',' platforms · ')+plan.exits.length+civicText(' 个出入口',' exits')
@@ -878,7 +899,7 @@
         acts.length ? h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px', marginTop: '6px' } }, acts) : null));
     };
     // 每项诊断独立创建按钮，复用同一个 DOM 节点会令前面的条目失去分流入口。
-    const design = tab => !st.portal && CM.StationStudio ? h('button',{class:'btn sm primary','aria-haspopup':'dialog',onclick:()=>CM.StationStudio.open(self,id,tab)},ic('hammer',14),civicText('设计车站','Design station')) : null;
+    const design = tab => !st.portal && g.ruleset !== 'lite' && CM.StationStudio ? h('button',{class:'btn sm primary','aria-haspopup':'dialog',onclick:()=>CM.StationStudio.open(self,id,tab)},ic('hammer',14),civicText('设计车站','Design station')) : null;
     const divert = () => h('button', { class: 'btn sm ghost', onclick: function () { self.showDiversion(st); } }, '查看可分流方向');
     // 车站能力（v3.7 分三项）：进出站（站厅规模）、站内换乘（站厅规模与换乘方式）、站台上下车（站台长度与形式），各自给出对应的处理办法
     if (bn) for (const c of bn.all) {

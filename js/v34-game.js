@@ -55,6 +55,7 @@
       g.mapId = CM.mapId || 'gz';   // 当前地图（CM.useMap 已切换好数据）
       g.name = opts.name || ((D.city || '广州') + ' ' + CFG.START.y);
       g.mode = opts.mode;
+      g.ruleset = opts.ruleset === 'lite' ? 'lite' : 'standard';
       g.seed = opts.seed || (CFG.START.y * 10000 + 101);
       if (opts.tutorial) g.tutorial = { step: 0, done: [], started: Date.now() };
       g.noTasks = opts.mode === 'free' && !opts.tutorial && !!opts.noTasks;   // 自由建造关闭任务（v4.1）：不发布任何任务
@@ -63,6 +64,11 @@
       g.clock = Object.assign({}, CFG.START);
       if (CM.applyMoneyEra) CM.applyMoneyEra(g.clock.y, g.clock.m);   // 货币时期（巴黎）：显示货币随日期
       g.city = new CM.City(); CM.StationPolicy?.init(g);
+      if (g.ruleset === 'lite' && g.stationPolicy) {
+        g.stationPolicy.secOn = false;
+        g.stationPolicy.auto = true;
+        g.stationPolicy.autoPay = true;
+      }
       const mayAdvance = !opts.tutorial && opts.mode === 'free';
       const pre = mayAdvance && opts.startYear && Math.round(opts.startYear) > CFG.START.y;
       lp(0.06, '准备地图');
@@ -1757,7 +1763,7 @@
       xlNoted: this.xlNoted || undefined, cityReview: this.cityReview || undefined, foresight: this.foresight || undefined,
       digs: this.digs || undefined, finds: this.finds || undefined,
       bgBase: this.bgBase || undefined,
-      firedEvents: this.firedEvents, noTasks: this.noTasks || undefined, trafficYear: this.model.year, trafficChangedYm: this.trafficChangedYm,
+      firedEvents: this.firedEvents, ruleset: this.ruleset !== 'standard' ? this.ruleset : undefined, noTasks: this.noTasks || undefined, trafficYear: this.model.year, trafficChangedYm: this.trafficChangedYm,
       unlockAll: this.unlockAll || undefined, startYear: this.startYear || undefined, eraLog: this.eraLog || undefined,
       eraBase: this.eraBase || undefined, startBase: this.startBase || undefined,
       favs: this.favs,
@@ -1782,7 +1788,7 @@
     let complete = false;
     try {
       const m = s.meta;
-      g.id = m.gameId; g.name = m.name; g.mode = m.mode; g.seed = m.seed; g.createdAt = m.createdAt;
+      g.id = m.gameId; g.name = m.name; g.mode = m.mode; g.ruleset = s.ruleset === 'lite' ? 'lite' : 'standard'; g.seed = m.seed; g.createdAt = m.createdAt;
       g.backupFailed = s.__backupFailed || null;
       g.mapId = m.map || 'gz';   // 调用前 CM.useMap 已切换到该地图
       g.digs = s.digs || null; g.finds = s.finds || null;   // 考古发现（v3.0）：已判定的工点与发现，建需求之前接上

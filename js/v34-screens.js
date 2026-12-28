@@ -130,7 +130,7 @@
     };
     const title = CM.I18n && CM.I18n.get() === 'en' ? h('h1', { class: 'start-title' }, '城市与地铁') : h('h1', { class: 'start-title' }, '城市', h('span', { class: 'yu' }, '与'), '地铁');
     const wrap = h('div', { class: 'start-wrap' },
-      h('div', { class: 'ws-brand' }, h('span', { class: 'ws-logo', 'aria-hidden': 'true' }), title), h('div',{class:'starry-edition'},'STARRY 社区修改版 · 2.4.1'), h('div', { html: TITLE_DECO }),
+      h('div', { class: 'ws-brand' }, h('span', { class: 'ws-logo', 'aria-hidden': 'true' }), title), h('div',{class:'starry-edition'},'STARRY 社区修改版 · 2.99'), h('div', { html: TITLE_DECO }),
       h('div', { class: 'start-menu' },
         saveNote(),
         btn('play', '开始游戏', function () { self.showMapSelect(null, 'fwd'); }, { primary: true, sub: '选择地图（2D / 3D 同局切换）' }),
@@ -143,7 +143,7 @@
         h('a', { href: 'https://city-and-metro.pages.dev', target: '_blank', rel: 'noopener noreferrer' }, '原版网址'), ' · ',
         h('a', { href: 'https://b23.tv/H18TUXD', target: '_blank', rel: 'noopener noreferrer' }, '原作者视频'), ' · ',
         h('a', { href: 'LICENSE.txt', target: '_blank', rel: 'noopener' }, '© 2026 VinsonFung · 仅限非商业使用'), h('br'),
-        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.4.1 / 引擎 v' + CFG.GAME_VERSION));
+        h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '地图 © OpenStreetMap 贡献者 · ODbL'), ' · Starry 2.99 / 引擎 v' + CFG.GAME_VERSION));
     // 右上角：公告、社区 B站视频入口与深浅主题切换。
     const news = h('button', { class: 'corner-btn' + (newsSeen() ? '' : ' dot'), 'data-tip': '更新公告', 'aria-label': '更新公告', onclick: function () { self.showNews(function () { self.showStart(); }); } }, ic('megaphone'));
     const bili = h('a', { class: 'corner-btn', href: 'https://www.bilibili.com/video/BV1Y5UyzHE5f/', target: '_blank', rel: 'noopener noreferrer', 'data-tip': '社区版 B站视频', 'aria-label': '社区版 B站视频' }, ic('bilibili'));
@@ -169,8 +169,10 @@
     }
     let sel = CM.mapIdOf(selId || this._mapSel);
     if (!CM.MAPS[sel]) sel = all[0];
-    const F = this._mapFilter || (this._mapFilter = { q: '', era: 'all', region: 'all' }), freeOpts = this._freeOpts || (this._freeOpts = {});
+    const F = this._mapFilter || (this._mapFilter = { q: '', era: 'all', region: 'all', level: 'all' }), freeOpts = this._freeOpts || (this._freeOpts = {});
     if (selId) { F.q = ''; F.era = 'all'; F.region = 'all'; F.level = 'all'; }
+    try { if (!this._ruleset) this._ruleset = localStorage.getItem('starry.ruleset') || 'standard'; } catch (e) { this._ruleset = this._ruleset || 'standard'; }
+    if (!['lite', 'standard'].includes(this._ruleset)) this._ruleset = 'standard';
     const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
     const eras = Array.from(new Set(all.map(function (id) { return eraOf(CM.MAPS[id]); }))).sort();
     const regions = REGION_ORDER.filter(function (r) { return all.some(function (id) { return CM.MAPS[id].region === r; }); });
@@ -195,10 +197,21 @@
       return h('div', { class: 'ms2-frow' }, h('span', { class: 'ms2-fl' }, ic(icon, 14), label), chips);
     };
     F.level = F.level || 'all';
-    const filters = h('div', { class: 'ms2-filters' },
+    const filters = h('div', { class: 'ms2-filters', hidden: (F.level === 'all' && F.region === 'all' && F.era === 'all') ? true : null },
       chipRow('难度', 'trophy', 'level', [['all', '全部']].concat(LEVEL.map(function (t, i) { return [String(i + 1), t]; }))),
       chipRow('地区', 'globe', 'region', [['all', '全部']].concat(regions.map(function (r) { return [r, r]; }))),
       chipRow('年代', 'calYear', 'era', [['all', '全部']].concat(eras.map(function (e) { return [String(e), eraName(e)]; }))));
+    const filterCount = function () { return (F.level !== 'all') + (F.region !== 'all') + (F.era !== 'all'); };
+    const filterBtn = h('button', { type: 'button', class: 'ws-filter' + (filterCount() ? ' active' : ''), 'aria-expanded': String(!filters.hidden), onclick: function () {
+      filters.hidden = !filters.hidden;
+      filterBtn.setAttribute('aria-expanded', String(!filters.hidden));
+      snd('soft');
+    } }, ic('layers', 14), h('span', null, filterCount() ? '筛选(' + filterCount() + ')' : '筛选'));
+    filters.addEventListener('click', function () {
+      const n = filterCount();
+      filterBtn.classList.toggle('active', n > 0);
+      filterBtn.lastChild.textContent = n ? '筛选(' + n + ')' : '筛选';
+    });
     const list = h('div', { class: 'ms2-list', role: 'listbox', 'aria-label': '地图' });
     const empty = h('div', { class: 'msel-empty hidden-el' }, ic('search', 22), h('b', null, '没有符合条件的地图'), h('span', null, '换个关键词，或把筛选改回「全部」。'),
       h('button', { class: 'btn sm', onclick: function () { F.q = ''; F.era = 'all'; F.region = 'all'; self.showMapSelect(sel); } }, '清除筛选'));
@@ -251,8 +264,8 @@
         snd('build');
         const free = mode === 'free', yr = free ? fo.year : y0, r = poster && poster.getBoundingClientRect();
         self.stageBg(CM.mapThumb(sel, theme), r && r.width > 40 ? r : null);   // 地图画面放大成载入背景
-        if (mp.tutorial) CM.newGame({ map: sel, mode: 'free', tutorial: true, name: '新手教程 · ' + mp.data.city });
-        else CM.newGame({ map: sel, mode: mode, name: (free ? '自由建造' : '经营挑战') + ' · ' + mp.data.city + ' ' + yr, startYear: free && yr > y0 ? yr : null, unlockAll: free && fo.unlock, noTasks: free && fo.noTasks, emptyStart:!!emptyStart });
+        if (mp.tutorial) CM.newGame({ map: sel, mode: 'free', tutorial: true, ruleset: 'standard', name: '新手教程 · ' + mp.data.city });
+        else CM.newGame({ map: sel, mode: mode, ruleset: self._ruleset, name: (self._ruleset === 'lite' ? '简洁 · ' : '') + (free ? '自由建造' : '经营挑战') + ' · ' + mp.data.city + ' ' + yr, startYear: free && yr > y0 ? yr : null, unlockAll: free && fo.unlock, noTasks: free && fo.noTasks, emptyStart:!!emptyStart });
       };
       // 自由建造选项置于顶层，避免被选图面板和手机上的滚动容器裁切。
       const freeParts = function () {
@@ -385,14 +398,58 @@
       const it = items[cardOf(id)]; if (it && it.scrollIntoView) it.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
 
+    // 顶部醒目的玩法模式栏（含 3.0 拟真工程预告入口）
+    const open30Dialog = function () {
+      const dlg = h('dialog', { class: 'ms2-30-dialog' },
+        h('h3', null, ic('hammer', 18), 'Starry 3.0 · 拟真工程模式（开发中）'),
+        h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, '下一阶段核心大版本「地铁建设与长期规划」将作为独立拟真模式在此开启：'),
+        h('ul', null,
+          h('li', null, h('b', null, '真实建设工期与分期规划：'), '提前绘制远期线网蓝图，按一期/二期分阶段开工，跨江/穿山控制工程决定通车节点。'),
+          h('li', null, h('b', null, '工程款分期支付与缓建：'), '首付开工 + 按月进度款，遭遇经济危机可缓建/复工，考验多年现金流统筹。'),
+          h('li', null, h('b', null, '城市施工能力上限：'), '随年代与经济规模成长，超额并行开工将引发造价上浮与延期。'),
+          h('li', null, h('b', null, '夜间施工窗口与首末班车：'), '自由权衡夜班运营与夜间施工/检修窗口，既有线改造支持跳站或端段折返截断。')),
+        h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+          h('button', { type: 'button', class: 'btn primary sm', onclick: function () { dlg.close(); dlg.remove(); } }, '知道了')));
+      document.body.appendChild(dlg);
+      dlg.addEventListener('click', function (e) { if (e.target === dlg) { dlg.close(); dlg.remove(); } });
+      dlg.showModal();
+    };
+    const modeDefs = [
+      { id: 'lite', title: '简洁规划', pill: '低微操 · 聚焦核心', desc: '正常财政；免去站内换乘与设施微操，聚焦覆盖率、城市发展、通勤时间与拥堵，便利工具全保留。' },
+      { id: 'standard', title: '标准经营', pill: '完整体验', desc: '包含 3D 车站设计器、换乘组织与预留、安检政策及全套社区经营机制。' },
+      { id: 'realistic', title: '拟真工程 · 3.0', pill: '3.0 预告', desc: '建设工期、分期规划、分期付款、施工能力上限与夜间施工窗口（即将推出）。', future: true }
+    ];
+    const modeCards = [];
+    const setRuleset = function (id) {
+      if (id === 'realistic') { snd('open'); open30Dialog(); return; }
+      if (self._ruleset === id) return;
+      self._ruleset = id;
+      try { localStorage.setItem('starry.ruleset', id); } catch (e) { /* ignore */ }
+      snd('soft');
+      modeCards.forEach(function (el) { el.classList.toggle('on', el.dataset.rs === id); el.setAttribute('aria-pressed', String(el.dataset.rs === id)); });
+      drawStage();
+    };
+    const modeBar = h('div', { class: 'ms2-modebar', role: 'region', 'aria-label': '玩法模式选择' },
+      h('div', { class: 'ms2-mb-left' },
+        h('button', { class: 'iconbtn', 'data-tip': '返回主菜单', 'data-key': 'Esc', onclick: back }, ic('back')),
+        h('h2', null, '选择地图与模式')),
+      h('div', { class: 'ms2-mcards' }, modeDefs.map(function (m) {
+        const on = !m.future && self._ruleset === m.id;
+        const c = h('button', { type: 'button', class: 'ms2-mcard' + (on ? ' on' : '') + (m.future ? ' is-future' : ''), 'data-rs': m.id, 'aria-pressed': String(on), onclick: function () { setRuleset(m.id); } },
+          h('div', { class: 'mc-top' }, h('b', null, m.title), h('span', { class: 'mc-pill' }, m.pill)),
+          h('small', null, m.desc));
+        modeCards.push(c);
+        return c;
+      })));
+
     const rail = h('aside', { class: 'ms2-rail' },
-      h('div', { class: 'ms2-head' }, h('button', { class: 'iconbtn', 'data-tip': '返回主菜单', 'data-key': 'Esc', onclick: back }, ic('back')), h('h2', null, '选择地图'), h('span', { class: 'grow' }), count),
-      h('div', { class: 'ms2-search' }, ic('search', 16), search, clear),
+      h('div', { class: 'ms2-head' }, h('b', { style: { fontSize: '14px' } }, '城市列表'), h('span', { class: 'grow' }), count),
+      h('div', { class: 'ms2-search' }, ic('search', 16), search, clear, filterBtn),
       filters,
       h('div', { class: 'ms2-lh' }, h('span', null, '由易到难'), h('span', { class: 'tiny muted' }, '↑↓ 切换 · Enter 开始')),
       list,
       h('div', { class: 'ms2-note' }, '每张地图的进度与存档各自独立；进入游戏时默认暂停，可以先规划线路。'));
-    const root = h('div', { class: 'ms2', tabindex: '-1' }, rail, stage);
+    const root = h('div', { class: 'ms2 has-modebar', tabindex: '-1' }, modeBar, rail, stage);
     // 键盘：↑↓ 切换地图，Enter 开始（主按钮）
     root.addEventListener('keydown', function (e) {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
@@ -456,7 +513,7 @@
     parts.push(h('div', { class: 'msel-sec' }, ic('flag', 15), atStart ? '你的起点' : '现在（' + g.clock.y + '年' + g.clock.m + '月）'));
     const free = g.econ.isFree();
     parts.push(h('div', { class: 'msel-facts brief-facts' },
-      h('div', null, h('span', null, '模式'), h('b', null, free ? '自由建造' : '经营挑战')),
+      h('div', null, h('span', null, '模式'), h('b', null, (g.ruleset === 'lite' ? '简洁规划 · ' : '') + (free ? '自由建造' : '经营挑战'))),
       h('div', null, h('span', null, free ? '资金' : '可用资金'), h('b', null, free ? '不限' : U.fmtMoney(g.econ.funds))),
       h('div', null, h('span', null, '人口'), h('b', null, U.fmtPeople(tot.pop))),
       h('div', null, h('span', null, '已开放区域'), h('b', null, open + ' / ' + regs)),

@@ -259,15 +259,30 @@
   UI.prototype.page_tasks = function (id) {
     if(id==="rail" && CM.RailConcessions?.definition(this.g()))return this.starryRailTasks();
     const ui = this, g = ui.g(), m = local(g);
-    const tab = tabs.some(t => t[0] === id) || id === 'todo' ? id : id === 'active' ? 'ppp' : id === 'done' || id === 'failed' ? 'history' : 'plan';
+    const visibleTabs = g.ruleset === 'lite' ? tabs.filter(([k]) => !['need', 'story'].includes(k)) : tabs;
+    const tab = visibleTabs.some(t => t[0] === id) || id === 'todo' ? id : id === 'active' ? 'ppp' : id === 'done' || id === 'failed' ? 'history' : 'plan';
     ui.taskTab = tab;
     const el = h('div', { class: 'tk-page dv-page' }), body = h('div', { class: 'dv-body' });
     const nav = tabId => () => {
       const top = ui.stack[ui.stack.length - 1];
       if (top && top.kind === 'tasks') { top.id = tabId; refresh(ui, true); }
     };
-    el.appendChild(h('nav', { class: 'dv-nav', 'aria-label': '城市发展' }, tabs.map(([k, title, icon]) =>
+    el.appendChild(h('nav', { class: 'dv-nav', 'aria-label': '城市发展' }, visibleTabs.map(([k, title, icon]) =>
       button(title, icon, nav(k), 'dv-tab', { 'aria-pressed': String(tab === k) }))));
+    if (g.ruleset === 'lite') {
+      const d = g.model?.daily || {};
+      const tot = g.city?.totals?.() || {};
+      const cov = d.covPop != null ? Math.round(d.covPop * 100) + '%' : d.share != null ? (d.share * 100).toFixed(1) + '%' : '—';
+      const comm = d.avgTime ? d.avgTime.toFixed(1) + ' 分' : '—';
+      const cong = d.cong != null ? d.cong.toFixed(2) : '1.00';
+      const pop = tot.pop ? CM.U.fmtPeople(tot.pop) : '—';
+      el.appendChild(h('div', { class: 'dv-line', style: { display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: '6px', padding: '8px 10px' } },
+        h('div', { style: { display: 'grid', gap: '2px' } }, h('small', { class: 'muted' }, '覆盖/分担'), h('b', null, cov)),
+        h('div', { style: { display: 'grid', gap: '2px' } }, h('small', { class: 'muted' }, '城市发展'), h('b', null, pop)),
+        h('div', { style: { display: 'grid', gap: '2px' } }, h('small', { class: 'muted' }, '通勤时间'), h('b', null, comm)),
+        h('div', { style: { display: 'grid', gap: '2px' } }, h('small', { class: 'muted' }, '拥堵指数'), h('b', null, cong))
+      ));
+    }
     const enabled = validGame(g), tc = CM.Todo.count(g, ui);
     const v = enabled ? CM.CityGoals.view(g, m.areas.slice()) : null;
     const n = v ? v.tracked.length : 0;

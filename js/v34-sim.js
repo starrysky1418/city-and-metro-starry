@@ -2112,12 +2112,18 @@
         for (let q = 0; q < cachedTree.tree.verts.length; q++) { const v = cachedTree.tree.verts[q]; touched.push(v); D_[v] = cachedTree.exact[q]; }
       } else {
         if (design) {
-          // 多源最短路，车站中心不再充当额外出入口。只保留最终成为树根的出入口。
+          // 多源最短路，车站中心不再充当额外出入口。远距离出入口计入地下通道步行距离，避免白嫖 300 m 覆盖。
           const entries = design.exits.some(p=>p.connected) ? design.exits : CM.StationFlow.seedDoors(city, st, design.plan);
-          for (const p of entries) for (const {v,d} of p.near) if (d < D_[v]) {
-            if (D_[v] >= INF) touched.push(v);
-            D_[v] = d; pred[v] = -1; heap.push(d,v);
-            doors.set(v,{x:p.x,y:p.y,name:p.name,walk:p.walk});
+          for (const p of entries) {
+            const underM = Math.max(0, Math.hypot(p.pos.x, p.pos.y) - 25) * 1.05;
+            for (const {v,d} of p.near) {
+              const dEff = d + underM;
+              if (dEff < D_[v]) {
+                if (D_[v] >= INF) touched.push(v);
+                D_[v] = dEff; pred[v] = -1; heap.push(dEff,v);
+                doors.set(v,{x:p.x,y:p.y,name:p.name,walk:p.walk});
+              }
+            }
           }
         } else {
           const corners = [cj * VW + ci, cj * VW + ci + 1, (cj + 1) * VW + ci, (cj + 1) * VW + ci + 1];

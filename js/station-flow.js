@@ -212,9 +212,10 @@
     const stairs=sum([...shaft]),gatesCap=Math.min(sum(gates),({S:4,M:8,L:16,XL:32}[plan.size]||32)*cap.gate),doorCap=doors.length*doorCapacity;
     const gateCap=Math.max(1,Math.round(Math.min(H,gatesCap,doorCap,needVertical?stairs:H)));
     const platCap=Math.max(1,Math.round(pc));
-    const direct=plan.transfers.filter(p=>p.kind==='direct').length,shared=plan.transfers.some(p=>p.kind==='shared');
+    const directRules=plan.transfers.filter(p=>p.kind==='direct'),direct=directRules.length,shared=plan.transfers.some(p=>p.kind==='shared');
+    const directCapSum=directRules.reduce((acc,t)=>acc+(t.nodes===2?26000:14000),0);
     const xferCap=Math.max(1,Math.round(Math.min(X*(1+hallBoost+(shared?.35:0)+Math.min(.35,.15*direct)),
-      (needVertical?stairs:X)+sum(hubs)+direct*15000+(shared?X*.5:0))));
+      (needVertical?stairs:X)+sum(hubs)+directCapSum+(shared?X*.5:0))));
     return {st,approach:avg(doors.map(d=>d.walk)),plan,platforms,pairs,dirs,heads,fac,exits,doors,hubs,gateCap,xferCap,platCap};
   }
 
@@ -346,11 +347,12 @@
     const p=a.p,q=b.p,level=Math.abs(p.floor-q.floor),separation=dist(p,q);
     const parallel=Math.abs(Math.cos(p.angle-q.angle))>.91;
     const kind=level?'level':parallel?'same':'cross',via=hallRoute(f,a,b);
-    const same=rule?.kind==='shared',direct=rule?.kind==='direct';
+    const same=rule?.kind==='shared',direct=rule?.kind==='direct',dNodes=direct&&rule?.nodes===2?2:1;
+    const directCap=direct?(dNodes===2?26000:14000):0;
     const mid={x:(p.x+q.x)/2,y:(p.y+q.y)/2};
-    const shortcut={points:[at(p),at(mid,p.floor),at(mid,q.floor),at(q)],ids:[],
-      min:(direct?.32:.55)+separation/85+level*(direct?.38:.55),
-      label:direct?tr('直连通道','Direct passage'):tr(level?'节点换乘':'平行换乘',level?'Interchange':'Parallel')};
+    const shortcut={points:[at(p),at(mid,p.floor),at(mid,q.floor),at(q)],ids:[],directCap,directNodes:dNodes,
+      min:(direct?(dNodes===2?.28:.34):.55)+separation/85+level*(direct?.38:.55),
+      label:direct?tr(dNodes===2?'双节点直连':'单节点直连',dNodes===2?'Dual direct':'Direct passage'):tr(level?'节点换乘':'平行换乘',level?'Interchange':'Parallel')};
     const regular=!same&&rule?.kind!=='hall'&&(direct||(level<=1&&separation<=55&&shortcut.min<via.min))?shortcut:via;
     const directions=[];
     const opposite=Math.cos(f.dirs.get(la)-f.dirs.get(lb))<0;
@@ -384,7 +386,7 @@
   };
 
   function transferGroups(f,platforms,edges,xfer,C,i){
-    const links=[],weights=[],groups=[];
+    const links=[],weights=[],groups=[],pairVols={};
     for(const a of platforms)for(const b of platforms){
       if(a===b)continue;
       const link=transferPair(f,a.p.lid,b.p.lid);
@@ -395,10 +397,15 @@
     const split=shares(weights,shares(links.map(l=>f.platforms.get(l.a).cars*f.platforms.get(l.b).cars/Math.max(.5,l.walk))));
     links.forEach((link,k)=>{
       const volume=xfer*split[k];
+      const uKey=[link.a,link.b].sort().join('|');
+      const entry=pairVols[uKey]||(pairVols[uKey]={total:0,byDir:{}});
+      entry.total+=volume;
+      const rawDir=edges.pairs.get(link.a+'>'+link.b);
+      entry.byDir[link.a+'>'+link.b]={vol:volume,dirs:rawDir?rawDir.slice():null};
       if(!(volume>0))return;
       // 既有双岛有分方向记录时保留其比例。新建或正在试改的双岛，方向未知时均分。
       const byDir=C?.stationFlow?.[i]?.plan.transfers.some(t=>t.kind==='shared'&&
-        (t.a===link.a&&t.b===link.b||t.a===link.b&&t.b===link.a))&&edges.pairs.get(link.a+'>'+link.b);
+        (t.a===link.a&&t.b===link.b||t.a===link.b&&t.b===link.a))&&rawDir;
       const directions=link.shared?shares(byDir||[1,1,1,1]):[1];
       directions.forEach((weight,j)=>{
         if(!weight)return;
@@ -406,7 +413,7 @@
         groups.push({kind:'xfer',lid:link.a,to:link.b,vol:volume*weight,opts:d.options||[d]});
       });
     });
-    return {links,groups};
+    return {links,groups,pairVols};
   }
 
   // 仅给无已发布数据的站用样本。规模取自站心周边而非设计本身，改造前后比较时固定需求。
@@ -439,9 +446,39 @@
     const platforms=[...f.platforms.values()],xfer=platforms.length>1?demand('stXfer',2):0;
     const edges=edgeDemand(simulated?null:m.net,i,e=>W?m.edgeLoadAt(e,W):P.load?.[e],true);
     const slotName=W?slot(m.dayType,W.w0>=W.w1?W.p0:W.p1):period;
+    const byLine=lineShares(platforms,edges);
+    const lineFlows=platforms.map((a,idx)=>({
+      lid:a.p.lid,
+      in:Math.round(incoming*byLine[0][idx]),
+      out:Math.round(out*byLine[1][idx]),
+      inPct:Math.round(byLine[0][idx]*100),
+      outPct:Math.round(byLine[1][idx]*100)
+    }));
     const accessPlan=access(f,platforms,around(f,g.city,m),slotName,edges,incoming,out);
-    const {links:transfers,groups:xgroups}=transferGroups(f,platforms,edges,xfer,C,i);
-    const xferRatio=xfer/xferCap,platRatio=(incoming+out+2*xfer)/platCap;
+    const {links:transfers,groups:xgroups,pairVols}=transferGroups(f,platforms,edges,xfer,C,i);
+    // 频率脉冲系数：按每班实际下车换乘人数（换乘客流 ÷ 线路发车频率）计算，低频大脉冲易拥堵
+    let peakFreq=0,freqN=0;
+    if(C&&i!=null&&P?.freq){
+      for(const r of C.stationRoutes?.[i]||[]){const f=P.freq[r]||0;if(f>0){peakFreq+=f;freqN++;}}
+    }
+    const avgFreq=freqN?peakFreq/freqN:15;
+    const xferPerTrain=xfer/Math.max(4,avgFreq);
+    const pulse=1+0.18*Math.min(1.5,Math.max(0,xferPerTrain/450-1));
+    let directPeak=0;
+    const directPairSum=new Map();
+    for(const grp of xgroups){
+      const dc=grp.opts?.[0]?.directCap;
+      if(dc>0){
+        const k=[grp.lid,grp.to].sort().join('|');
+        const cur=directPairSum.get(k)||{vol:0,cap:dc};
+        cur.vol+=grp.vol;cur.cap=Math.max(cur.cap,dc);
+        directPairSum.set(k,cur);
+      }
+    }
+    for(const {vol,cap:dc} of directPairSum.values()){
+      directPeak=Math.max(directPeak,(vol*pulse)/dc);
+    }
+    const xferRatio=Math.max(xfer*pulse/xferCap,directPeak),platRatio=(incoming+out+2*xfer)/platCap;
     const loads=balance(f,accessPlan.groups);
     let gateRatio=accessPlan.ratio;
     for(let id=0;id<loads.length;id++)if(f.fac[id].cap)gateRatio=Math.max(gateRatio,loads[id]/f.fac[id].cap);
@@ -491,9 +528,38 @@
       tr('站台繁忙，可加宽或加长站台。','Busy platforms. Widen or extend platforms.');
     paths.sort((a,b)=>b.flow-a.flow);
     const animation=paths.slice(0,64);
-    return {simulated,in:incoming,out,xfer,gateCap,xferCap,platCap,gateRatio,xferRatio,platRatio,
+    return {simulated,in:incoming,out,xfer,pairVols,lineFlows,pulse,directPeak,gateCap,xferCap,platCap,gateRatio,xferRatio,platRatio,
       ingress:incoming>0&&f.doors.length?walkIn/incoming:f.approach+avg(platforms.map(p=>p.entry)),
       egress:out>0&&f.doors.length?walkOut/out:f.approach+avg(platforms.map(p=>p.exit)),
       queue:CM.Model.queueMin(peak),bottleneck,facilities,exits,transfers,animation,paths};
+  };
+  // 估算新增或拖动出入口时的局部覆盖人口增量与地下步行耗时（< 2 ms）
+  S.exitCoverageDelta=function(g,sid,plan,exit){
+    const city=g?.city,st=g?.net?.stations?.[sid]||g?.draft?.net?.stations?.[sid];
+    if(!city?.pop||!st||!exit)return {addPop:0,addJobs:0,underMin:0,estDaily:0};
+    const u=CFG.CELL_M,maxM=Math.min(900,CFG.walk?.maxAccessM||900);
+    const underM=Math.max(0,Math.hypot(exit.x,exit.y)-25)*1.05;
+    const underMin=Math.hypot(exit.x,exit.y)/85;
+    const ex=st.x+exit.x/u,ey=st.y+exit.y/u;
+    const others=(plan?.exits||[]).filter(e=>e!==exit&&Math.hypot(e.x-exit.x,e.y-exit.y)>2);
+    const r=Math.ceil(maxM/u);
+    let addPop=0,addJobs=0;
+    for(let j=Math.max(0,Math.floor(ey-r));j<Math.min(city.H,Math.ceil(ey+r));j++){
+      for(let i=Math.max(0,Math.floor(ex-r));i<Math.min(city.W,Math.ceil(ex+r));i++){
+        const c=j*city.W+i;
+        if(city.lu?.[c]===CM.LU?.WATER||city.cellLocked?.(c))continue;
+        const dNew=Math.hypot((i+.5-ex)*u,(j+.5-ey)*u)+underM;
+        if(dNew>maxM)continue;
+        let dOld=Infinity;
+        if(!others.length)dOld=Math.hypot((i+.5-st.x)*u,(j+.5-st.y)*u);
+        else for(const o of others){
+          const d=Math.hypot((i+.5-(st.x+o.x/u))*u,(j+.5-(st.y+o.y/u))*u)+Math.max(0,Math.hypot(o.x,o.y)-25)*1.05;
+          if(d<dOld)dOld=d;
+        }
+        if(dOld>maxM){addPop+=city.pop[c]||0;addJobs+=city.jobs?.[c]||0;}
+        else if(dNew+80<dOld){const gain=(dOld-dNew)/maxM*.35;addPop+=(city.pop[c]||0)*gain;addJobs+=(city.jobs?.[c]||0)*gain;}
+      }
+    }
+    return {addPop:Math.round(addPop),addJobs:Math.round(addJobs),underMin:+underMin.toFixed(1),estDaily:Math.round((addPop+addJobs)*0.22)};
   };
 })(window.CM);
