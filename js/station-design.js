@@ -5,6 +5,7 @@
   const sizes=['S','M','L','XL'], forms=['island','side','spanish'], levels=[-4,-3,-2,0,1,2,3];
   const kinds=['stairs','escalator','lift','gate','shop','screen','hall'];
   const fixed=x=>Math.round(x*1000)/1000;
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const wrap=(v,m)=>((v%m)+m)%m;
   const roundAngle=(a,period=Math.PI)=>{const v=Math.round(wrap(a,period)*1e4)/1e4;return v>=period?0:v;};
   const copy=M.clone;
@@ -208,15 +209,17 @@
       const dx=f.x-before.x,dy=f.y-before.y;
       const u0=dx*c0+dy*s0,v0=-dx*s0+dy*c0;
       if(Math.abs(u0)>ly0.half+3||Math.abs(v0)>ly0.out+4)continue;
-      const u=clamp(u0,-Math.max(1,ly1.half-2),Math.max(1,ly1.half-2));
+      const maxU=Math.max(0,ly1.half-run(plan,f));
+      const u=clamp(u0,-maxU,maxU);
       let v=v0;
       if(f.kind==='screen'&&ly1.edges?.length){
         v=ly1.edges.reduce((best,e)=>Math.abs(e-v0)<Math.abs(best-v0)?e:best,ly1.edges[0]);
       }else if(ly1.plats?.length){
-        const inside=ly1.plats.some(([c,r])=>Math.abs(v0-c)<=Math.max(.5,r-.6));
+        const inside=ly1.plats.some(([c,r])=>Math.abs(v0-c)<=Math.max(.45,r-1));
         if(!inside){
           const near=ly1.plats.reduce((best,p)=>Math.abs(p[0]-v0)<Math.abs(best[0]-v0)?p:best,ly1.plats[0]);
-          v=clamp(v0,near[0]-Math.max(0,near[1]-.8),near[0]+Math.max(0,near[1]-.8));
+          const lim=Math.max(0,near[1]-1.05);
+          v=clamp(v0,near[0]-lim,near[0]+lim);
         }
       }
       f.x=fixed(after.x+u*c1-v*s1);
@@ -1063,11 +1066,15 @@
     // 仅做外观调整时，沿用普通站原有步行、换乘和编组规则，不触发设施自动改造。
     if(!st.design){
       const original=canonical(start,ids);
-      if(same(p.facilities,original.facilities)&&same(p.transfers,original.transfers)&&!source.facilities.some(f=>f.pinned)){
-        for(const [i,q] of p.platforms.entries()){
-          const prev=original.platforms[i];
-          if(prev.floor===q.floor&&!same(q,prev))D.alignAccess(p,prev,q,net);
+      if(same(p.facilities,original.facilities)&&!source.facilities.some(f=>f.pinned)){
+        if(same(p.transfers,original.transfers)){
+          for(const [i,q] of p.platforms.entries()){
+            const prev=original.platforms[i];
+            if(prev.floor===q.floor&&!same(q,prev))D.alignAccess(p,prev,q,net);
+          }
         }
+        const prePlace=D.placement(net,p);
+        if(prePlace&&!prePlace.overlap)p.facilities=D.auto(p,null,null,net).facilities;
       }
       if(same(onlyStructure(p),onlyStructure(original))){
         setFinish(s,p);
