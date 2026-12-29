@@ -1865,7 +1865,12 @@
         else { sfx('toggle'); self.toast((L.name || '') + (x.n > 0 ? ' 已编挂 ' + x.n + ' 节商务座车厢' : ' 已取消商务座车厢'), 'info'); self.markUnsaved(); self.rerenderPage(); }
       } }, x.lbl);
     }));
-    const wrap = h('div', { class: 'fo-speed' }, h('div', { class: 'fo-speed-h' }, h('b', { class: 'grow' }, '商务座 / 头等车厢'), carCtl));
+    const wrap = h('div', { class: 'fo-speed' }, h('div', { class: 'fo-speed-h' }, h('b', { class: 'grow' }, '商务座 / 头等车厢'), window.StarryWiki.button(g,'business-class','? 图解'), carCtl));
+    carCtl.addEventListener('click',function(e){
+      if(e.target.closest('button:not(:disabled):not(.on)')&&window.StarryWiki.open(g,'business-class',true)){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true);
     if (curCars > 0) {
       const multOpts = [
         { m: 1, lbl: '+100%（头等）' },

@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>《城市与地铁》轨道交通百科 · Starry Metro Wiki</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --rule-bg: #eff6ff; --rule-fg: #1d4ed8; --rule-bd: #bfdbfe;
+      --advice-bg: #ecfdf5; --advice-fg: #047857; --advice-bd: #a7f3d0;
+      --warn-bg: #fff7ed; --warn-fg: #c2410c; --warn-bd: #fed7aa;
+      --real-bg: #f1f5f9; --real-fg: #334155; --real-bd: #cbd5e1;
+      --radius: 12px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1080px; margin: 0 auto; padding: 12px 20px;
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      cursor: pointer; user-select: none; color: var(--text);
+    }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #fff; font-weight: 800; font-size: 16px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    }
+    .brand-title { font-size: 16px; font-weight: 800; line-height: 1.2; }
+    .brand-sub { font-size: 11.5px; color: var(--text-muted); }
+    .ver-pill {
+      font-size: 11.5px; font-weight: 700; color: #1d4ed8;
+      background: #dbeafe; border: 1px solid #bfdbfe;
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .top-search {
+      flex: 1 1 220px; min-width: 180px; position: relative;
+    }
+    .top-search input {
+      width: 100%; padding: 8px 12px 8px 34px;
+      border: 1px solid var(--border-strong); border-radius: 999px;
+      background: var(--surface-soft); font-size: 13.5px; color: var(--text);
+      outline: none; transition: border-color .15s, background .15s;
+    }
+    .top-search input:focus { border-color: var(--accent); background: #fff; }
+    .top-search .s-ico {
+      position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+      font-size: 13px; color: var(--text-muted); pointer-events: none;
+    }
+    .mode-switch {
+      display: inline-flex; background: #eef2f7; border-radius: 999px; padding: 3px; gap: 2px;
+    }
+    .mode-btn {
+      border: none; background: transparent; color: var(--text-sub);
+      font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px;
+      cursor: pointer; transition: all .15s;
+    }
+    .mode-btn.active { background: #fff; color: var(--accent); box-shadow: 0 1px 3px rgba(15,23,42,.1); }
+
+    /* Container */
+    .container { max-width: 1080px; margin: 0 auto; padding: 22px 20px 64px; }
+
+    /* Pilot Banner */
+    .pilot-bar {
+      background: #f0f9ff; border: 1px solid #bae6fd; border-radius: var(--radius);
+      padding: 12px 16px; margin-bottom: 20px; font-size: 13px; color: #0c4a6e;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .pilot-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pilot-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      background: #fff; color: #0369a1; border: 1px solid #7dd3fc; cursor: pointer;
+    }
+    .pilot-chip:hover { background: #e0f2fe; text-decoration: none; }
+
+    /* Section */
+    .sec-head {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+      margin: 26px 0 12px;
+    }
+    .sec-head h2 { margin: 0; font-size: 17px; font-weight: 800; }
+    .sec-head span { font-size: 12.5px; color: var(--text-muted); }
+
+    /* Search Result Box */
+    .search-results {
+      background: var(--surface); border: 1px solid var(--accent-border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+    .sr-item {
+      padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
+      margin-top: 10px; cursor: pointer; transition: border-color .15s, background .15s;
+      background: var(--surface-soft);
+    }
+    .sr-item:hover { border-color: var(--accent); background: #fff; }
+    .sr-title { font-weight: 700; font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sr-desc { font-size: 13px; color: var(--text-sub); margin-top: 4px; }
+
+    /* Collapsible Home Sections */
+    .home-fold {
+      margin-top: 22px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px 18px; box-shadow: var(--shadow);
+    }
+    .home-fold-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      cursor: pointer; user-select: none;
+    }
+    .home-fold-left { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .home-fold-left h2 { margin: 0; font-size: 17px; font-weight: 800; color: var(--text); }
+    .home-fold-left span { font-size: 12.5px; color: var(--text-muted); }
+    .fold-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      padding: 3px 10px; border-radius: 999px; cursor: pointer;
+    }
+    .home-fold-body { margin-top: 14px; }
+    .home-fold.collapsed .home-fold-body { display: none; }
+
+    /* Problem Diagnosis Cards */
+    .prob-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .ptab {
+      border: 1px solid var(--border-strong); background: #fff; color: var(--text-sub);
+      font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    }
+    .ptab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .prob-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+
+    /* Glossary Dictionary Cards */
+    .gl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 12px; }
+    .gl-card {
+      background: var(--surface-soft); border: 1px solid var(--border); border-radius: 11px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .gl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .gl-name { font-size: 15.5px; font-weight: 800; color: var(--text); }
+    .gl-unit { font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #e0f2fe; color: #0369a1; }
+    .gl-def { font-size: 13.5px; color: var(--text); }
+    .gl-row { font-size: 12.5px; color: var(--text-sub); background: #fff; border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 9px; }
+    .gl-row b { color: var(--text); }
+    .gl-ex { font-size: 12.5px; color: #14532d; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 7px; padding: 6px 9px; }
+    .prob-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 15px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+    }
+    .prob-q { font-size: 14.5px; font-weight: 800; color: var(--text); line-height: 1.4; }
+    .prob-check { font-size: 12.5px; color: var(--text-sub); background: var(--surface-soft); padding: 7px 9px; border-radius: 8px; border-left: 3px solid #f59e0b; }
+    .prob-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
+    .entry-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+      cursor: pointer; transition: all .15s;
+    }
+    .entry-pill:hover { background: var(--accent); color: #fff; text-decoration: none; }
+
+    /* Category Grid */
+    .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+    .cat-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px;
+      transition: border-color .15s;
+    }
+    .cat-card.has-items { cursor: pointer; }
+    .cat-card.has-items:hover { border-color: var(--accent); }
+    .cat-card.empty { opacity: 0.68; }
+    .cat-top { display: flex; align-items: center; justify-content: space-between; }
+    .cat-name { font-weight: 800; font-size: 14.5px; display: flex; align-items: center; gap: 6px; }
+    .cat-cnt { font-size: 11.5px; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: var(--text-muted); font-weight: 600; }
+    .cat-cnt.live { background: #dbeafe; color: #1d4ed8; }
+    .cat-desc { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+    .cat-entries { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+
+    /* Recent & Favorites */
+    .dual-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 18px; }
+    .mini-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; box-shadow: var(--shadow);
+    }
+    .mini-panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 800; color: var(--text); }
+    .mini-empty { font-size: 12.5px; color: var(--text-muted); }
+
+    /* Article View */
+    .article-wrap {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 26px 30px; box-shadow: var(--shadow);
+    }
+    .art-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    }
+    .breadcrumb { font-size: 12.5px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .bc-sep { color: #cbd5e1; user-select: none; }
+    .bc-select {
+      appearance: none; -webkit-appearance: none;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      color: var(--text); font-size: 12.5px; font-weight: 700;
+      padding: 4px 24px 4px 9px; border-radius: 7px; cursor: pointer;
+      outline: none; transition: border-color .15s, background .15s;
+      background-image: linear-gradient(45deg, transparent 50%, #64748b 50%), linear-gradient(135deg, #64748b 50%, transparent 50%);
+      background-position: calc(100% - 12px) 52%, calc(100% - 7px) 52%;
+      background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+    }
+    .bc-select:hover, .bc-select:focus { border-color: var(--accent); background-color: #fff; color: var(--accent); }
+    .bc-select.bc-entry { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+    .art-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .act-btn {
+      border: 1px solid var(--border-strong); background: var(--surface-soft); color: var(--text);
+      padding: 6px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all .15s;
+    }
+    .act-btn:hover { border-color: var(--accent); color: var(--accent); background: #fff; }
+    .act-btn.primary { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+    .act-btn.fav-on { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+
+    .art-title { margin: 0 0 8px; font-size: 28px; font-weight: 900; letter-spacing: -0.02em; }
+    .art-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tag-chip {
+      font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 6px;
+      background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0;
+    }
+    .meta-strip {
+      display: flex; flex-wrap: wrap; gap: 12px 18px;
+      font-size: 12.5px; color: var(--text-sub);
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 14px; margin-bottom: 14px;
+    }
+    .meta-strip b { color: var(--text); }
+    .mode-note {
+      font-size: 13px; padding: 9px 13px; border-radius: 9px; margin-bottom: 18px;
+      background: #f8fafc; border-left: 4px solid #3b82f6; color: #1e3a8a;
+    }
+    .lead-p { font-size: 15.5px; color: #1e293b; margin: 0 0 18px; line-height: 1.75; }
+
+    .art-h3 {
+      margin: 26px 0 10px; font-size: 17px; font-weight: 800; color: var(--text);
+      padding-bottom: 6px; border-bottom: 1px solid #eef2f7;
+    }
+
+    /* Semantic Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      white-space: nowrap; flex-shrink: 0; height: 22px; margin-top: 2px;
+    }
+    .badge-rule { background: var(--rule-bg); color: var(--rule-fg); border: 1px solid var(--rule-bd); }
+    .badge-advice { background: var(--advice-bg); color: var(--advice-fg); border: 1px solid var(--advice-bd); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-bd); }
+    .badge-real { background: var(--real-bg); color: var(--real-fg); border: 1px solid var(--real-bd); }
+
+    .tagged-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+    .tagged-list li {
+      display: flex; align-items: flex-start; gap: 10px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 13px; font-size: 14px;
+    }
+
+    /* Tables */
+    .wiki-table {
+      width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 13.5px;
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    .wiki-table th, .wiki-table td {
+      padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top;
+    }
+    .wiki-table th { background: #f8fafc; font-weight: 700; color: var(--text); }
+    .wiki-table tr:last-child td { border-bottom: none; }
+    .wiki-table .col-key { font-weight: 700; color: #1e293b; width: 28%; }
+
+    /* Collapsible Details */
+    details.wiki-fold {
+      border: 1px solid var(--border); border-radius: 11px; margin-top: 12px;
+      background: #fff; overflow: hidden;
+    }
+    details.wiki-fold > summary {
+      padding: 12px 15px; font-weight: 700; font-size: 14.5px; cursor: pointer;
+      background: var(--surface-soft); color: var(--text); list-style: none;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    details.wiki-fold > summary::-webkit-details-marker { display: none; }
+    details.wiki-fold > summary::after { content: '展开 ▾'; font-size: 12px; color: var(--accent); font-weight: 600; }
+    details.wiki-fold[open] > summary::after { content: '收起 ▴'; }
+    .fold-body { padding: 14px 16px; border-top: 1px solid var(--border); font-size: 14px; }
+
+    .faq-item { margin-top: 8px; }
+    .mech-list { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13.8px; color: #1e293b; }
+    .ex-conclusion {
+      margin-top: 10px; padding: 10px 13px; border-radius: 9px;
+      background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; font-size: 13.5px;
+    }
+    .real-card {
+      padding: 11px 14px; border-radius: 10px; background: var(--surface-soft);
+      border: 1px solid var(--border); margin-bottom: 10px;
+    }
+    .real-card:last-child { margin-bottom: 0; }
+    .real-place { font-weight: 800; font-size: 14px; color: var(--text); margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+
+    /* Related & Footer */
+    .rel-box { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .editorial-foot {
+      margin-top: 28px; padding-top: 14px; border-top: 1px dashed var(--border-strong);
+      font-size: 12px; color: var(--text-muted);
+      display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: space-between;
+    }
+
+    /* Diagram Container & Animations */
+    .wiki-diag-box {
+      border: 1px solid var(--border-strong); border-radius: 12px;
+      background: #ffffff; overflow: hidden; margin: 14px 0 18px;
+    }
+    .wiki-diag-bar {
+      background: #f8fafc; border-bottom: 1px solid var(--border);
+      padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .wiki-diag-title { font-size: 12.5px; font-weight: 700; color: #334155; }
+    .wiki-diag-ctrl { display: flex; gap: 5px; flex-wrap: wrap; }
+    .wd-btn {
+      border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 6px; cursor: pointer;
+    }
+    .wd-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .wd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .wiki-svg { display: block; width: 100%; height: auto; max-height: 320px; background: #ffffff; }
+    .wiki-diag-note {
+      font-size: 11.5px; color: var(--text-muted); padding: 7px 12px;
+      background: #f8fafc; border-top: 1px solid #eef2f7;
+    }
+
+    /* Visual Media Showcase (Real Screenshot + Lightweight Annotations + Tab Switch) */
+    .visual-shell {
+      border: 1px solid var(--border-strong); border-radius: 13px;
+      background: #fff; overflow: hidden; margin: 14px 0 20px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .visual-tabs {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 8px 12px; background: #f8fafc; border-bottom: 1px solid var(--border);
+    }
+    .vt-group { display: inline-flex; background: #e2e8f0; padding: 3px; border-radius: 8px; gap: 3px; }
+    .vt-btn {
+      border: none; background: transparent; color: #475569;
+      font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 6px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .vt-btn.active { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(15,23,42,.1); }
+    .vt-badge {
+      font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 4px;
+      background: #fef3c7; color: #92400e;
+    }
+    .vt-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .shot-stage {
+      position: relative; background: #0f172a; min-height: 210px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .shot-img {
+      display: block; width: 100%; max-height: 440px; object-fit: contain;
+      cursor: zoom-in; background: #0f172a;
+    }
+    .shot-pins { position: absolute; inset: 0; pointer-events: none; }
+    .shot-pin {
+      position: absolute; transform: translate(-50%, -50%);
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.35); border: 1.5px solid rgba(255,255,255,.88);
+      white-space: nowrap;
+    }
+    .shot-pin::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+    .shot-pin.tone-blue { background: rgba(37, 99, 235, 0.92); }
+    .shot-pin.tone-amber { background: rgba(217, 119, 6, 0.92); }
+    .shot-pin.tone-green { background: rgba(5, 150, 105, 0.92); }
+    .shot-caption {
+      padding: 9px 13px; background: #f8fafc; border-top: 1px solid #eef2f7;
+      font-size: 12.5px; color: var(--text-sub);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .shot-placeholder {
+      padding: 28px 20px; text-align: center; background: #f8fafc; color: var(--text-sub);
+      width: 100%;
+    }
+    .shot-placeholder code {
+      display: inline-block; margin: 6px 0; padding: 3px 8px; border-radius: 6px;
+      background: #e2e8f0; color: #0f172a; font-size: 12px; font-weight: 700;
+    }
+    .visual-shell .wiki-diag-box { border: none; border-radius: 0; margin: 0; }
+
+    /* Reality Reference Optional Photo */
+    .real-photo-wrap { margin-top: 8px; display: none; }
+    .real-photo-wrap.loaded { display: block; }
+    .real-photo {
+      max-width: 100%; max-height: 240px; border-radius: 8px; border: 1px solid var(--border);
+      cursor: zoom-in; display: block;
+    }
+    .real-credit { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+
+    /* Fullscreen Lightbox */
+    .lightbox-mask {
+      position: fixed; inset: 0; z-index: 110;
+      background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(4px);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px; cursor: zoom-out;
+    }
+    .lightbox-mask.open { display: flex; }
+    .lightbox-mask img {
+      max-width: 94vw; max-height: 82vh; border-radius: 10px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    }
+    .lightbox-cap { color: #e2e8f0; font-size: 13px; margin-top: 12px; text-align: center; max-width: 780px; }
+
+    /* SVG Motion Keyframes */
+    @keyframes paxShuttle {
+      0%, 100% { transform: translateY(-14px); opacity: 0.95; }
+      50% { transform: translateY(14px); opacity: 1; }
+    }
+    @keyframes expBlocked {
+      0% { transform: translateX(-80px); }
+      45% { transform: translateX(0px); }
+      80% { transform: translateX(0px); }
+      100% { transform: translateX(-80px); }
+    }
+    @keyframes expPass {
+      0% { transform: translateX(-230px); }
+      100% { transform: translateX(250px); }
+    }
+    .wiki-svg-anim .pax-dot-short { animation: paxShuttle 2.4s ease-in-out infinite; }
+    .wiki-svg-anim .pt-exp-no { animation: expBlocked 3.6s ease-in-out infinite; }
+    .wiki-svg-anim .pt-exp-yes { animation: expPass 3.0s linear infinite; }
+    .wiki-svg-static .pax-dot-short,
+    .wiki-svg-static .pt-exp-no,
+    .wiki-svg-static .pt-exp-yes { animation: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .wiki-svg-anim * { animation: none !important; }
+    }
+
+    /* Layer-2 First-Use Modal Preview */
+    .modal-mask {
+      position: fixed; inset: 0; z-index: 90;
+      background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(3px);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-mask.open { display: flex; }
+    .tip-modal {
+      width: 100%; max-width: 720px; background: #fff; border-radius: 16px;
+      border: 1px solid var(--border); box-shadow: 0 18px 48px rgba(15, 23, 42, 0.25);
+      overflow: hidden;
+    }
+    .tip-head {
+      padding: 14px 18px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .tip-head h3 { margin: 0; font-size: 16px; font-weight: 800; }
+    .tip-close {
+      border: none; background: transparent; font-size: 20px; color: var(--text-muted);
+      cursor: pointer; line-height: 1; padding: 2px 6px;
+    }
+    .tip-body {
+      padding: 18px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: start;
+    }
+    .tip-points { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+    .tip-hl { font-size: 15px; font-weight: 800; color: var(--text); line-height: 1.45; }
+    .tip-row { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; }
+    .tip-row b { display: block; font-size: 11.5px; color: var(--text-muted); margin-bottom: 2px; }
+    .tip-foot {
+      padding: 12px 18px; background: #f8fafc; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .tip-note { font-size: 11.5px; color: var(--text-muted); }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 8px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
+      transition: opacity .2s; z-index: 120;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 720px) {
+      .article-wrap { padding: 18px 16px; }
+      .art-title { font-size: 22px; }
+      .tip-body { grid-template-columns: 1fr; }
+      .wiki-table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brandHome" title="返回百科首页">
+        <div class="brand-mark">M</div>
+        <div>
+          <div class="brand-title">《城市与地铁》轨道交通百科</div>
+          <div class="brand-sub">Starry Metro Wiki · 独立离线版</div>
+        </div>
+      </div>
+      <span class="ver-pill" id="verBadge">2.99.5</span>
+      <div class="top-search">
+        <span class="s-ico">🔍</span>
+        <input type="search" id="searchInput" placeholder="搜索功能、术语或问题（如：同台、挤爆了、超车、商务座）" autocomplete="off">
+      </div>
+      <div class="mode-switch" id="modeSwitch" role="group" aria-label="游戏模式筛选">
+        <button type="button" class="mode-btn active" data-mode="all">全部模式</button>
+        <button type="button" class="mode-btn" data-mode="standard">标准模式</button>
+        <button type="button" class="mode-btn" data-mode="lite">简洁规划</button>
+      </div>
+      <div id="embedControls" style="display:none;gap:6px;align-items:center;">
+        <button type="button" class="act-btn" id="embedPopoutBtn" title="在浏览器新标签页打开独立百科">↗ 新标签页</button>
+        <button type="button" class="act-btn primary" id="embedCloseBtn" title="关闭并返回游戏">✕ 关闭</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="app"></main>
+
+  <!-- Layer-2 首次使用功能图解弹窗预览 -->
+  <div class="modal-mask" id="tipModalMask" role="dialog" aria-modal="true" aria-labelledby="tipModalTitle">
+    <div class="tip-modal">
+      <div class="tip-head">
+        <h3 id="tipModalTitle">首次使用图解预览</h3>
+        <button type="button" class="tip-close" id="tipCloseBtn" aria-label="关闭">×</button>
+      </div>
+      <div class="tip-body">
+        <div id="tipDiagMount"></div>
+        <div class="tip-points" id="tipPointsMount"></div>
+      </div>
+      <div class="tip-foot">
+        <span class="tip-note">第二层「首次功能图解」样式预览（与第三层百科共用同一份数据与 SVG）</span>
+        <button type="button" class="act-btn primary" id="tipOkBtn">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="lightbox-mask" id="imgLightbox" role="dialog" aria-modal="true" aria-label="图片放大预览">
+    <img id="lightboxImg" src="" alt="">
+    <div class="lightbox-cap" id="lightboxCap"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="./js/manual-diagrams.js"></script>
+  <script src="./js/manual-data.js"></script>
+  <script src="./js/manual-data-core.js"></script>
+  <script src="./js/manual-data-adv.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const DATA = window.CM && window.CM.ManualData;
+      const DIAG = window.CM && window.CM.ManualDiagrams;
+      const app = document.getElementById('app');
+      const searchInput = document.getElementById('searchInput');
+      const modeSwitch = document.getElementById('modeSwitch');
+      const toastEl = document.getElementById('toast');
+
+      if (!DATA) {
+        app.innerHTML = '<div class="article-wrap">百科数据加载失败，请确认 ./js/manual-data.js 存在。</div>';
+        return;
+      }
+
+      document.getElementById('verBadge').textContent = DATA.meta.targetVersion || '2.99.5';
+
+      const urlParams = new URLSearchParams(location.search);
+      const isEmbed = urlParams.get('embed') === '1';
+      const isTipMode = urlParams.get('tip') === '1';
+      let modeFilter = urlParams.get('lite') === '1' ? 'lite' : 'all'; // 'all' | 'standard' | 'lite'
+      let searchQuery = '';
+      let probGroup = '全部';
+      let glGroup = '全部';
+      let catsCollapsed = false;
+      let probsCollapsed = false;
+
+      if (isEmbed) {
+        const ec = document.getElementById('embedControls');
+        if (ec) ec.style.display = 'inline-flex';
+        const cb = document.getElementById('embedCloseBtn');
+        if (cb) cb.onclick = () => { try { parent.postMessage('wiki-close', '*'); } catch (_) {} };
+        const pb = document.getElementById('embedPopoutBtn');
+        if (pb) pb.onclick = () => window.open('manual.html' + (location.hash || ''), '_blank');
+      }
+      if (modeFilter !== 'all') {
+        modeSwitch.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.getAttribute('data-mode') === modeFilter));
+      }
+      const STORAGE_RECENT = 'starry_wiki_recent_v1';
+      const STORAGE_FAV = 'starry_wiki_fav_v1';
+
+      const bySlug = Object.create(null);
+      const byCat = Object.create(null);
+      DATA.entries.forEach(e => {
+        bySlug[e.slug] = e;
+        if (!byCat[e.category]) byCat[e.category] = [];
+        byCat[e.category].push(e);
+      });
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+      }
+
+      function readStore(key) {
+        try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) { return []; }
+      }
+      function writeStore(key, arr) {
+        try { localStorage.setItem(key, JSON.stringify(arr)); } catch (_) {}
+      }
+
+      function addRecent(slug) {
+        const list = readStore(STORAGE_RECENT).filter(s => s !== slug && bySlug[s]);
+        list.unshift(slug);
+        writeStore(STORAGE_RECENT, list.slice(0, 8));
+      }
+      function isFav(slug) {
+        return readStore(STORAGE_FAV).includes(slug);
+      }
+      function toggleFav(slug) {
+        let list = readStore(STORAGE_FAV).filter(s => bySlug[s]);
+        if (list.includes(slug)) {
+          list = list.filter(s => s !== slug);
+          showToast('已取消收藏');
+        } else {
+          list.unshift(slug);
+          showToast('已加入收藏');
+        }
+        writeStore(STORAGE_FAV, list);
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+      }
+
+      function badgeHtml(tag) {
+        if (tag === 'rule') return '<span class="badge badge-rule">🔵 游戏规则</span>';
+        if (tag === 'advice') return '<span class="badge badge-advice">🟢 规划建议</span>';
+        if (tag === 'warn') return '<span class="badge badge-warn">🟠 注意事项</span>';
+        return '<span class="badge badge-real">⚪ 现实参考</span>';
+      }
+
+      function modeLabel(modes) {
+        if (!modes || !modes.length) return '全部模式';
+        const hasStd = modes.includes('standard');
+        const hasLite = modes.includes('lite');
+        if (hasStd && hasLite) return '标准模式 / 简洁规划通用';
+        if (hasStd) return '仅标准模式';
+        if (hasLite) return '仅简洁规划';
+        return modes.join(' / ');
+      }
+
+      function matchesMode(entry) {
+        if (modeFilter === 'all') return true;
+        return Array.isArray(entry.modes) && entry.modes.includes(modeFilter);
+      }
+
+      function searchEntries(q) {
+        const kw = q.trim().toLowerCase();
+        if (!kw) return [];
+        const terms = kw.split(/\s+/).filter(Boolean);
+        return DATA.entries.filter(e => {
+          if (!matchesMode(e)) return false;
+          const hay = [
+            e.id, e.slug, e.title, e.lead,
+            (e.tags || []).join(' '),
+            (e.aliases || []).join(' '),
+            (e.howTo || []).map(x => x.text).join(' '),
+            (e.faq || []).map(x => x.q + ' ' + x.a).join(' ')
+          ].join(' ').toLowerCase();
+          return terms.every(t => hay.includes(t));
+        });
+      }
+
+      function openSlug(slug) {
+        if (!slug || !bySlug[slug]) {
+          location.hash = '';
+          render();
+          return;
+        }
+        searchQuery = '';
+        searchInput.value = '';
+        if (location.hash !== '#' + slug) {
+          location.hash = '#' + slug;
+        } else {
+          render();
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function searchGlossary(q) {
+        const kw = q.trim().toLowerCase();
+        if (!kw || !Array.isArray(DATA.glossary)) return [];
+        const terms = kw.split(/\s+/).filter(Boolean);
+        return DATA.glossary.filter(g => {
+          const hay = [g.id, g.name, g.group, g.unit, g.def, g.formula, g.scope, g.example].join(' ').toLowerCase();
+          return terms.every(t => hay.includes(t));
+        });
+      }
+
+      function renderSearchSection(q) {
+        const hits = searchEntries(q);
+        const glHits = searchGlossary(q);
+        const itemsHtml = hits.length
+          ? hits.map(e => `
+              <div class="sr-item" data-open="${esc(e.slug)}">
+                <div class="sr-title">
+                  <span>${esc(e.title)}</span>
+                  <span class="tag-chip">${esc(e.id)}</span>
+                  <span class="tag-chip">${esc(modeLabel(e.modes))}</span>
+                </div>
+                <div class="sr-desc">${esc(e.lead)}</div>
+              </div>`).join('')
+          : '';
+        const glHtml = glHits.length
+          ? `<div style="margin-top:12px;font-size:13px;font-weight:800;color:var(--text-sub);">📊 数据字典匹配（${glHits.length} 项）</div>` +
+            glHits.slice(0, 6).map(g => `
+              <div class="sr-item" data-open="${esc(g.relatedSlug || '')}">
+                <div class="sr-title">
+                  <span>${esc(g.name)}</span>
+                  <span class="gl-unit">${esc(g.unit)}</span>
+                  <span class="tag-chip">${esc(g.group)}</span>
+                </div>
+                <div class="sr-desc">${esc(g.def)} ｜ <strong>公式：</strong>${esc(g.formula)}</div>
+              </div>`).join('')
+          : '';
+        const emptyHtml = (!hits.length && !glHits.length)
+          ? '<div class="mini-empty" style="margin-top:8px;">当前模式与关键词下未找到匹配词条或指标。可切换上方模式筛选或尝试「同台」「越行」「分担率」「拥堵」「拨款」「商务座」。</div>'
+          : '';
+        return `
+          <section class="search-results">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <strong>搜索结果：“${esc(q)}”（词条 ${hits.length} 篇 · 指标 ${glHits.length} 项）</strong>
+              <button type="button" class="act-btn" id="clearSearchBtn">清除搜索</button>
+            </div>
+            ${itemsHtml}${glHtml}${emptyHtml}
+          </section>`;
+      }
+
+      function renderHome() {
+        const pilotSlugs = ['cross-platform-transfer', 'passing-track', 'business-class'];
+        const recent = readStore(STORAGE_RECENT).filter(s => bySlug[s]);
+        const favs = readStore(STORAGE_FAV).filter(s => bySlug[s]);
+
+        const probGroups = ['全部', '客流', '运营', '建设', '经营'];
+        const visibleProbs = DATA.problems.filter(p => probGroup === '全部' || p.group === probGroup);
+        const probTabsHtml = `<div class="prob-tabs">${probGroups.map(g => {
+          const cnt = g === '全部' ? DATA.problems.length : DATA.problems.filter(p => p.group === g).length;
+          return `<button type="button" class="ptab ${probGroup === g ? 'active' : ''}" data-pg="${g}">${g}（${cnt}）</button>`;
+        }).join('')}</div>`;
+
+        const probHtml = visibleProbs.map(p => {
+          const pills = (p.links || []).filter(s => bySlug[s]).map(s =>
+            `<a class="entry-pill" href="#${esc(s)}">${esc(bySlug[s].title)} →</a>`
+          ).join('');
+          return `
+            <div class="prob-card">
+              <div class="prob-q">${p.group ? `<span class="tag-chip" style="margin-right:6px;">${esc(p.group)}</span>` : ''}${esc(p.symptom)}</div>
+              <div class="prob-check"><strong>先核对：</strong>${esc(p.checkFirst)}</div>
+              <div class="prob-links">${pills}</div>
+            </div>`;
+        }).join('');
+
+        const catHtml = DATA.categories.map(c => {
+          if (c.id === 'glossary') {
+            const gCnt = (DATA.glossary || []).length;
+            return `
+              <div class="cat-card has-items" data-cat-open="glossary">
+                <div class="cat-top">
+                  <div class="cat-name"><span>${c.icon}</span><span>${esc(c.name)}</span></div>
+                  <span class="cat-cnt live">${gCnt} 项指标</span>
+                </div>
+                <div class="cat-desc">${esc(c.desc)}</div>
+                <div class="cat-entries"><a class="entry-pill" href="#cat/glossary">打开数据字典 →</a></div>
+              </div>`;
+          }
+          const list = (byCat[c.id] || []).filter(matchesMode);
+          const has = list.length > 0;
+          return `
+            <div class="cat-card ${has ? 'has-items' : 'empty'}" data-cat-open="${esc(c.id)}">
+              <div class="cat-top">
+                <div class="cat-name"><span>${c.icon}</span><span>${esc(c.name)}</span></div>
+                <span class="cat-cnt ${has ? 'live' : ''}">${has ? list.length + ' 篇' : '待补充'}</span>
+              </div>
+              <div class="cat-desc">${esc(c.desc)}</div>
+              ${has ? `<div class="cat-entries">${list.slice(0, 4).map(e => `<a class="entry-pill" href="#${esc(e.slug)}">${esc(e.title)}</a>`).join('')}${list.length > 4 ? `<a class="entry-pill" href="#cat/${esc(c.id)}">+${list.length - 4} 篇</a>` : ''}</div>` : ''}
+            </div>`;
+        }).join('');
+
+        const recentHtml = recent.length
+          ? `<div class="rel-box">${recent.map(s => `<a class="entry-pill" href="#${esc(s)}">${esc(bySlug[s].title)}</a>`).join('')}</div>`
+          : '<div class="mini-empty">暂无浏览记录，点击任意词条即可自动记录。</div>';
+
+        const favHtml = favs.length
+          ? `<div class="rel-box">${favs.map(s => `<a class="entry-pill" href="#${esc(s)}">★ ${esc(bySlug[s].title)}</a>`).join('')}</div>`
+          : '<div class="mini-empty">在词条页点击「收藏」后，常用词条会固定显示在这里。</div>';
+
+        app.innerHTML = `
+          ${searchQuery.trim() ? renderSearchSection(searchQuery) : ''}
+          <div class="pilot-bar">
+            <div><strong>Starry ${esc(DATA.meta.targetVersion)} 离线轨道交通百科</strong> · 已收录 <b>${DATA.entries.length}</b> 篇源码核验词条 + <b>${(DATA.glossary || []).length}</b> 项数据字典指标。</div>
+            <div class="pilot-links">
+              <a class="pilot-chip" href="#cat/glossary">📊 数据字典</a>
+              <a class="pilot-chip" href="#cat/city-guides">🏙️ 城市指南</a>
+              <a class="pilot-chip" href="#mode-choice">方式选择</a>
+              <a class="pilot-chip" href="#cross-platform-transfer">同台换乘</a>
+              <a class="pilot-chip" href="#passing-track">越行线</a>
+            </div>
+          </div>
+
+          <section class="home-fold ${catsCollapsed ? 'collapsed' : ''}" id="homeCatsFold">
+            <div class="home-fold-head" data-fold="cats">
+              <div class="home-fold-left">
+                <h2>📚 ${DATA.categories.length} 大分类百科目录</h2>
+                <span>仅展示当前版本（${esc(DATA.meta.targetVersion)}）已实装内容 · 共 ${DATA.entries.length} 篇</span>
+              </div>
+              <button type="button" class="fold-pill" aria-expanded="${!catsCollapsed}">${catsCollapsed ? '▸ 展开' : '▾ 收起'}</button>
+            </div>
+            <div class="home-fold-body">
+              <div class="cat-grid">${catHtml}</div>
+            </div>
+          </section>
+
+          <section class="home-fold ${probsCollapsed ? 'collapsed' : ''}" id="homeProbsFold">
+            <div class="home-fold-head" data-fold="probs">
+              <div class="home-fold-left">
+                <h2>🩺 你遇到了什么问题？</h2>
+                <span>按游戏中的实际现象快速定位排查方向与对应机制 · 共 ${DATA.problems.length} 组</span>
+              </div>
+              <button type="button" class="fold-pill" aria-expanded="${!probsCollapsed}">${probsCollapsed ? '▸ 展开' : '▾ 收起'}</button>
+            </div>
+            <div class="home-fold-body">
+              ${probTabsHtml}
+              <div class="prob-grid">${probHtml}</div>
+            </div>
+          </section>
+
+          <div class="dual-row">
+            <div class="mini-panel"><h3>最近浏览</h3>${recentHtml}</div>
+            <div class="mini-panel"><h3>我的收藏</h3>${favHtml}</div>
+          </div>
+        `;
+
+        bindSearchHandlers();
+        app.querySelectorAll('[data-fold]').forEach(head => {
+          head.onclick = () => {
+            const which = head.getAttribute('data-fold');
+            if (which === 'cats') catsCollapsed = !catsCollapsed;
+            if (which === 'probs') probsCollapsed = !probsCollapsed;
+            renderHome();
+          };
+        });
+        app.querySelectorAll('[data-pg]').forEach(btn => {
+          btn.onclick = () => { probGroup = btn.getAttribute('data-pg'); renderHome(); };
+        });
+        app.querySelectorAll('[data-cat-open]').forEach(card => {
+          card.onclick = (e) => {
+            if (e.target.closest('a')) return;
+            const cid = card.getAttribute('data-cat-open');
+            location.hash = '#cat/' + cid;
+          };
+        });
+      }
+
+      function renderGlossaryView() {
+        const list = DATA.glossary || [];
+        const groups = ['全部', '客流指标', '运营指标', '城市与交通', '财政指标'];
+        const shown = list.filter(g => glGroup === '全部' || g.group === glGroup);
+        const catOpts = DATA.categories.map(c => {
+          const cnt = c.id === 'glossary' ? list.length : (byCat[c.id] || []).filter(matchesMode).length;
+          return `<option value="${esc(c.id)}" ${c.id === 'glossary' ? 'selected' : ''}>${esc(c.name)}（${cnt}）</option>`;
+        }).join('');
+
+        app.innerHTML = `
+          ${searchQuery.trim() ? renderSearchSection(searchQuery) : ''}
+          <article class="article-wrap">
+            <div class="art-topbar">
+              <div class="breadcrumb">
+                <a href="#">首页</a><span class="bc-sep">/</span>
+                <select class="bc-select bc-entry" id="bcCatSelect" aria-label="切换分类">${catOpts}</select>
+              </div>
+              <div class="art-actions">
+                <a class="act-btn" href="#">← 返回百科首页</a>
+              </div>
+            </div>
+            <h1 class="art-title">📊 游戏数据字典</h1>
+            <p class="lead-p">统一说明游戏界面中各项核心指标的 <b>定义、单位、实码公式、统计范围与简单算例</b>。所有口径均与 Starry ${esc(DATA.meta.targetVersion)} 源码对齐。</p>
+            <div class="prob-tabs">
+              ${groups.map(g => {
+                const cnt = g === '全部' ? list.length : list.filter(x => x.group === g).length;
+                return `<button type="button" class="ptab ${glGroup === g ? 'active' : ''}" data-glg="${g}">${g}（${cnt}）</button>`;
+              }).join('')}
+            </div>
+            <div class="gl-grid">
+              ${shown.map(g => `
+                <div class="gl-card">
+                  <div class="gl-head">
+                    <span class="gl-name">${esc(g.name)}</span>
+                    <span class="gl-unit">${esc(g.unit)}</span>
+                  </div>
+                  <div class="gl-def">${esc(g.def)}</div>
+                  <div class="gl-row"><b>计算公式：</b>${esc(g.formula)}</div>
+                  <div class="gl-row"><b>统计范围：</b>${esc(g.scope)}</div>
+                  <div class="gl-ex"><b>算例：</b>${esc(g.example)}</div>
+                  ${g.relatedSlug && bySlug[g.relatedSlug] ? `<div style="margin-top:auto;padding-top:4px;"><a class="entry-pill" href="#${esc(g.relatedSlug)}">深入阅读：${esc(bySlug[g.relatedSlug].title)} →</a></div>` : ''}
+                </div>`).join('')}
+            </div>
+          </article>
+        `;
+        const catSel = document.getElementById('bcCatSelect');
+        if (catSel) catSel.onchange = () => { location.hash = '#cat/' + catSel.value; };
+        app.querySelectorAll('[data-glg]').forEach(btn => {
+          btn.onclick = () => { glGroup = btn.getAttribute('data-glg'); renderGlossaryView(); };
+        });
+        bindSearchHandlers();
+      }
+
+      function renderCategory(catId) {
+        if (catId === 'glossary') { renderGlossaryView(); return; }
+        const cat = DATA.categories.find(c => c.id === catId);
+        if (!cat) { renderHome(); return; }
+        const list = (byCat[cat.id] || []).filter(matchesMode);
+        const catOpts = DATA.categories.map(c => {
+          const cnt = (byCat[c.id] || []).filter(matchesMode).length;
+          return `<option value="${esc(c.id)}" ${c.id === cat.id ? 'selected' : ''}>${esc(c.name)}（${cnt}）</option>`;
+        }).join('');
+
+        app.innerHTML = `
+          ${searchQuery.trim() ? renderSearchSection(searchQuery) : ''}
+          <article class="article-wrap">
+            <div class="art-topbar">
+              <div class="breadcrumb">
+                <a href="#">首页</a><span class="bc-sep">/</span>
+                <select class="bc-select bc-entry" id="bcCatSelect" aria-label="切换分类">${catOpts}</select>
+              </div>
+              <div class="art-actions">
+                <a class="act-btn" href="#">← 返回百科首页</a>
+              </div>
+            </div>
+            <h1 class="art-title">${cat.icon} ${esc(cat.name)}</h1>
+            <p class="lead-p">${esc(cat.desc)}</p>
+            ${list.length
+              ? list.map(e => `
+                  <div class="sr-item" data-open="${esc(e.slug)}">
+                    <div class="sr-title">
+                      <span>${esc(e.title)}</span>
+                      <span class="tag-chip">${esc(e.id)}</span>
+                      <span class="tag-chip">${esc(modeLabel(e.modes))}</span>
+                    </div>
+                    <div class="sr-desc">${esc(e.lead)}</div>
+                  </div>`).join('')
+              : '<div class="shot-placeholder" style="border-radius:10px;border:1px dashed var(--border-strong);">该分类下的词条将在首批 3 篇样板定稿后分批补充。</div>'}
+          </article>
+        `;
+
+        const catSel = document.getElementById('bcCatSelect');
+        if (catSel) catSel.onchange = () => { location.hash = '#cat/' + catSel.value; };
+        bindSearchHandlers();
+      }
+
+      function renderArticle(entry) {
+        addRecent(entry.slug);
+        const cat = DATA.categories.find(c => c.id === entry.category);
+        const fav = isFav(entry.slug);
+
+        const howToHtml = (entry.howTo || []).map(x =>
+          `<li>${badgeHtml(x.tag)}<div>${esc(x.text)}</div></li>`
+        ).join('');
+
+        const impactsHtml = (entry.impacts || []).length ? `
+          <h3 class="art-h3">影响与取舍</h3>
+          <table class="wiki-table">
+            <thead><tr><th>维度</th><th>实际影响</th></tr></thead>
+            <tbody>
+              ${entry.impacts.map(r => `<tr><td class="col-key">${esc(r.item)}</td><td>${esc(r.effect)}</td></tr>`).join('')}
+            </tbody>
+          </table>` : '';
+
+        const planningHtml = (entry.planning || []).length ? `
+          <h3 class="art-h3">规划参考</h3>
+          <ul class="tagged-list">
+            ${entry.planning.map(x => `<li>${badgeHtml(x.tag)}<div>${esc(x.text)}</div></li>`).join('')}
+          </ul>` : '';
+
+        const faqHtml = (entry.faq || []).length ? `
+          <h3 class="art-h3">常见问题</h3>
+          ${entry.faq.map(f => `
+            <details class="wiki-fold faq-item">
+              <summary>${esc(f.q)}</summary>
+              <div class="fold-body">${esc(f.a)}</div>
+            </details>`).join('')}` : '';
+
+        const paramsFold = ((entry.params || []).length || (entry.mechanics || []).length) ? `
+          <details class="wiki-fold">
+            <summary>深入了解 · 参数速查与计算机制（源码核验）</summary>
+            <div class="fold-body">
+              ${(entry.params || []).length ? `
+                <table class="wiki-table">
+                  <thead><tr><th>参数名</th><th>数值</th><th>单位</th><th>适用范围</th><th>生效条件</th></tr></thead>
+                  <tbody>
+                    ${entry.params.map(p => `<tr>
+                      <td class="col-key">${esc(p.name)}</td>
+                      <td><strong>${esc(p.value)}</strong></td>
+                      <td>${esc(p.unit)}</td>
+                      <td>${esc(p.scope || '—')}</td>
+                      <td>${esc(p.cond || '—')}</td>
+                    </tr>`).join('')}
+                  </tbody>
+                </table>` : ''}
+              ${(entry.mechanics || []).length ? `<ul class="mech-list">${entry.mechanics.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
+            </div>
+          </details>` : '';
+
+        const exampleFold = entry.example ? `
+          <details class="wiki-fold">
+            <summary>深入了解 · 可复算实例</summary>
+            <div class="fold-body">
+              <p style="margin:0 0 8px;color:var(--text-sub);">${esc(entry.example.note)}</p>
+              <table class="wiki-table">
+                <tbody>
+                  ${(entry.example.rows || []).map(r => `<tr>${r.map((c, idx) => `<td class="${idx === 0 ? 'col-key' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}
+                </tbody>
+              </table>
+              <div class="ex-conclusion"><strong>演算结论：</strong>${esc(entry.example.conclusion)}</div>
+            </div>
+          </details>` : '';
+
+        const spoilerFold = (entry.spoilers || []).length ? `
+          <details class="wiki-fold">
+            <summary>🔒 值得注意的历史事件（默认折叠 · 点击展开防剧透）</summary>
+            <div class="fold-body">
+              ${entry.spoilers.map(s => `
+                <div class="real-card">
+                  <div class="real-place">${badgeHtml('warn')}<span>${esc(s.title)}</span></div>
+                  <div>${esc(s.text)}</div>
+                </div>`).join('')}
+            </div>
+          </details>` : '';
+
+        const realityFold = (entry.reality || []).length ? `
+          <details class="wiki-fold">
+            <summary>现实参考与游戏复现</summary>
+            <div class="fold-body">
+              ${entry.reality.map((r, idx) => `
+                <div class="real-card">
+                  <div class="real-place">${badgeHtml('real')}<span>${esc(r.place)}</span></div>
+                  <div>${esc(r.text)}</div>
+                  ${r.imageBase ? `<div class="real-photo-wrap" data-real-base="${esc(r.imageBase)}" data-real-alt="${esc(r.place)}" data-real-credit="${esc(r.credit || '')}"><img class="real-photo" alt="${esc(r.place)}">${r.credit ? `<div class="real-credit">${esc(r.credit)}</div>` : ''}</div>` : ''}
+                </div>`).join('')}
+            </div>
+          </details>` : '';
+
+        const relatedPills = (entry.related || []).filter(s => bySlug[s]).map(s =>
+          `<a class="entry-pill" href="#${esc(s)}">${esc(bySlug[s].title)}</a>`
+        ).join('');
+
+        const ed = entry.editorial || {};
+        const sibList = (byCat[entry.category] || []);
+        const catOpts = DATA.categories.map(c => {
+          const cnt = (byCat[c.id] || []).length;
+          return `<option value="${esc(c.id)}" ${c.id === entry.category ? 'selected' : ''}>${esc(c.name)}（${cnt}）</option>`;
+        }).join('');
+        const sibOpts = sibList.map(e =>
+          `<option value="${esc(e.slug)}" ${e.slug === entry.slug ? 'selected' : ''}>${esc(e.title)}</option>`
+        ).join('');
+
+        app.innerHTML = `
+          ${searchQuery.trim() ? renderSearchSection(searchQuery) : ''}
+          <article class="article-wrap">
+            <div class="art-topbar">
+              <div class="breadcrumb">
+                <a href="#">首页</a><span class="bc-sep">/</span>
+                <select class="bc-select" id="bcCatSelect" aria-label="切换分类">${catOpts}</select>
+                <span class="bc-sep">/</span>
+                <select class="bc-select bc-entry" id="bcEntrySelect" aria-label="切换同分类词条">${sibOpts}</select>
+              </div>
+              <div class="art-actions">
+                ${entry.firstTip ? '<button type="button" class="act-btn primary" id="previewTipBtn">💡 预览首次图解弹窗</button>' : ''}
+                <button type="button" class="act-btn ${fav ? 'fav-on' : ''}" id="favBtn">${fav ? '★ 已收藏' : '☆ 收藏'}</button>
+                <button type="button" class="act-btn" id="copyLinkBtn">🔗 复制链接</button>
+              </div>
+            </div>
+
+            <h1 class="art-title">${esc(entry.title)}</h1>
+            <div class="art-tags">
+              ${(entry.tags || []).map(t => `<span class="tag-chip">${esc(t)}</span>`).join('')}
+            </div>
+            <div class="meta-strip">
+              <span><b>编号：</b>${esc(entry.id)}</span>
+              <span><b>适用版本：</b>${esc(entry.sinceVersion)}${entry.untilVersion ? '–' + esc(entry.untilVersion) : '+'}</span>
+              <span><b>适用模式：</b>${esc(modeLabel(entry.modes))}</span>
+              <span><b>最近核验：</b>Starry ${esc(entry.verifiedVersion || DATA.meta.targetVersion)}</span>
+            </div>
+            ${entry.modeNote ? `<div class="mode-note">${esc(entry.modeNote)}</div>` : ''}
+
+            <p class="lead-p">${esc(entry.lead)}</p>
+
+            ${(entry.diagramId || (entry.media && entry.media.length)) ? '<div id="articleVisualMount"></div>' : ''}
+
+            <h3 class="art-h3">如何操作</h3>
+            <ul class="tagged-list">${howToHtml}</ul>
+
+            ${impactsHtml}
+            ${planningHtml}
+            ${faqHtml}
+
+            <h3 class="art-h3">机制与延伸阅读</h3>
+            ${paramsFold}
+            ${exampleFold}
+            ${spoilerFold}
+            ${realityFold}
+
+            ${relatedPills ? `<h3 class="art-h3">相关词条</h3><div class="rel-box">${relatedPills}</div>` : ''}
+
+            <footer class="editorial-foot">
+              <span>核验状态：${esc(ed.status || '已核验')}</span>
+              <span>核验时间：${esc(ed.lastCheck || DATA.meta.verifiedAt)}</span>
+              <span>永久锚点：#${esc(entry.slug)}</span>
+            </footer>
+          </article>
+        `;
+
+        if (entry.diagramId || (entry.media && entry.media.length)) {
+          renderVisualShowcase(entry, document.getElementById('articleVisualMount'), { layer: 3 });
+        }
+        hydrateRealityPhotos();
+
+        const favBtn = document.getElementById('favBtn');
+        if (favBtn) favBtn.onclick = () => { toggleFav(entry.slug); renderArticle(entry); };
+
+        const copyBtn = document.getElementById('copyLinkBtn');
+        if (copyBtn) copyBtn.onclick = () => {
+          const url = location.href.split('#')[0] + '#' + entry.slug;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(() => showToast('已复制词条链接')).catch(() => showToast('链接：#' + entry.slug));
+          } else {
+            showToast('锚点：#' + entry.slug);
+          }
+        };
+
+        const tipBtn = document.getElementById('previewTipBtn');
+        if (tipBtn) tipBtn.onclick = () => openFirstTipModal(entry);
+
+        const bcCat = document.getElementById('bcCatSelect');
+        if (bcCat) bcCat.onchange = () => {
+          const targetCat = bcCat.value;
+          const entriesInCat = byCat[targetCat] || [];
+          if (entriesInCat.length === 1) {
+            openSlug(entriesInCat[0].slug);
+          } else {
+            location.hash = '#cat/' + targetCat;
+          }
+        };
+        const bcEntry = document.getElementById('bcEntrySelect');
+        if (bcEntry) bcEntry.onchange = () => openSlug(bcEntry.value);
+
+        bindSearchHandlers();
+      }
+
+      function openLightbox(src, caption) {
+        const mask = document.getElementById('imgLightbox');
+        const img = document.getElementById('lightboxImg');
+        const cap = document.getElementById('lightboxCap');
+        img.src = src;
+        img.alt = caption || '';
+        cap.textContent = caption || '';
+        mask.classList.add('open');
+      }
+
+      // 按 .webp -> .png -> .jpg 顺序探测本地图片是否存在
+      function probeImage(base, cb) {
+        const exts = ['.webp', '.png', '.jpg'];
+        let i = 0;
+        function next() {
+          if (i >= exts.length) { cb(null); return; }
+          const url = base + exts[i++];
+          const img = new Image();
+          img.onload = () => cb(url);
+          img.onerror = next;
+          img.src = url;
+        }
+        next();
+      }
+
+      function hydrateRealityPhotos() {
+        app.querySelectorAll('.real-photo-wrap[data-real-base]').forEach(wrap => {
+          const base = wrap.getAttribute('data-real-base');
+          const alt = wrap.getAttribute('data-real-alt') || '';
+          probeImage(base, url => {
+            if (!url) return;
+            const img = wrap.querySelector('img');
+            const credit = wrap.getAttribute('data-real-credit') || '';
+            img.src = url;
+            img.onclick = () => openLightbox(url, credit ? `${alt} ｜ ${credit}` : alt);
+            wrap.classList.add('loaded');
+          });
+        });
+      }
+
+      // 视觉区：
+      // - 第三层百科（layer === 3）：文字与原理图为主，若未放实况图则完全隐藏「游戏实况」标签（不显待补截图，减轻维护负担）；一旦放图自动出现双标签。
+      // - 第二层首次图解弹窗（layer === 2）：重点承接图文展示，提供实况图+轻量标注 / 原理示意双标签。
+      function renderVisualShowcase(entry, mount, opts) {
+        if (!mount) return;
+        const isLayer2 = !!(opts && opts.layer === 2);
+        const mediaList = (entry.media || []).map(m => Object.assign({ resolvedUrl: null, checked: false }, m));
+        const hasDiag = !!(entry.diagramId && DIAG);
+        let activeTab = hasDiag ? 'diagram' : 'shot';
+        let shotIdx = 0;
+        let showPins = true;
+
+        function draw() {
+          const availShots = mediaList.filter(m => m.resolvedUrl);
+          const curShot = availShots[shotIdx] || mediaList[0] || null;
+          const hasAnyShot = availShots.length > 0;
+          const showShotTab = hasAnyShot || (isLayer2 && mediaList.length > 0);
+
+          // 第三层既无原理图又无已就绪实况图时，保持纯文字不占空间
+          if (!isLayer2 && !hasDiag && !hasAnyShot) {
+            mount.innerHTML = '';
+            return;
+          }
+
+          // 第三层只有原理图、无已放实况图时，直接渲染简洁原理图（不额外套一层双标签栏）
+          if (!showShotTab && hasDiag) {
+            mount.innerHTML = '<div id="visualBodyMount"></div>';
+            DIAG.render(entry.diagramId, mount.querySelector('#visualBodyMount'));
+            return;
+          }
+
+          mount.innerHTML = `
+            <div class="visual-shell">
+              <div class="visual-tabs">
+                <div class="vt-group" role="tablist">
+                  ${showShotTab ? `<button type="button" class="vt-btn ${activeTab === 'shot' ? 'active' : ''}" data-tab="shot">📷 游戏实况 ${!hasAnyShot ? '<span class="vt-badge">待放图</span>' : (availShots.length > 1 ? `(${availShots.length})` : '')}</button>` : ''}
+                  ${hasDiag ? `<button type="button" class="vt-btn ${activeTab === 'diagram' ? 'active' : ''}" data-tab="diagram">📐 原理示意</button>` : ''}
+                </div>
+                <div class="vt-tools">
+                  ${activeTab === 'shot' && availShots.length > 1 ? availShots.map((s, idx) => `<button type="button" class="wd-btn ${idx === shotIdx ? 'active' : ''}" data-sidx="${idx}">图 ${idx + 1}</button>`).join('') : ''}
+                  ${activeTab === 'shot' && curShot && curShot.resolvedUrl && (curShot.annotations || []).length ? `<button type="button" class="wd-btn ${showPins ? 'active' : ''}" data-act="pins">${showPins ? '隐藏标注' : '显示标注'}</button>` : ''}
+                  ${activeTab === 'shot' && curShot && curShot.resolvedUrl ? `<button type="button" class="wd-btn" data-act="zoom">放大查看</button>` : ''}
+                </div>
+              </div>
+              <div id="visualBodyMount"></div>
+            </div>
+          `;
+
+          const body = mount.querySelector('#visualBodyMount');
+          if (activeTab === 'diagram' && hasDiag) {
+            DIAG.render(entry.diagramId, body);
+          } else if (curShot && curShot.resolvedUrl) {
+            const pinsHtml = showPins && (curShot.annotations || []).length
+              ? `<div class="shot-pins">${curShot.annotations.map(a => `<div class="shot-pin tone-${esc(a.tone || 'blue')}" style="left:${a.x}%;top:${a.y}%;">${esc(a.label)}</div>`).join('')}</div>`
+              : '';
+            body.innerHTML = `
+              <div class="shot-stage">
+                <img class="shot-img" src="${esc(curShot.resolvedUrl)}" alt="${esc(curShot.title || entry.title)}">
+                ${pinsHtml}
+              </div>
+              <div class="shot-caption">
+                <span><strong>${esc(curShot.title || '游戏实况')}</strong> · ${esc(curShot.caption || '')}</span>
+                <span>点击图片可全屏放大</span>
+              </div>
+            `;
+            const imgEl = body.querySelector('.shot-img');
+            if (imgEl) imgEl.onclick = () => openLightbox(curShot.resolvedUrl, `${curShot.title}：${curShot.caption}`);
+          } else if (curShot) {
+            const fname = curShot.base.replace(/^\.\//, '') + '.webp';
+            body.innerHTML = `
+              <div class="shot-placeholder">
+                <div style="font-weight:800;color:var(--text);margin-bottom:4px;">第二层首次图解 · 游戏实况图槽位</div>
+                <div>将截图放入以下路径（支持 <b>.webp / .png / .jpg</b>）后刷新即生效：</div>
+                <code>${esc(fname)}</code>
+                <div style="margin-top:8px;font-size:12px;">建议画面：${esc(curShot.caption || '')}</div>
+              </div>
+            `;
+          }
+
+          mount.querySelectorAll('[data-tab]').forEach(b => {
+            b.onclick = () => { activeTab = b.getAttribute('data-tab'); draw(); };
+          });
+          mount.querySelectorAll('[data-sidx]').forEach(b => {
+            b.onclick = () => { shotIdx = +b.getAttribute('data-sidx'); draw(); };
+          });
+          const pBtn = mount.querySelector('[data-act="pins"]');
+          if (pBtn) pBtn.onclick = () => { showPins = !showPins; draw(); };
+          const zBtn = mount.querySelector('[data-act="zoom"]');
+          if (zBtn && curShot && curShot.resolvedUrl) zBtn.onclick = () => openLightbox(curShot.resolvedUrl, `${curShot.title}：${curShot.caption}`);
+        }
+
+        draw();
+
+        // 异步探测实况图：一旦检测到本地已放图，第二层自动切到实况图，第三层自动解锁双标签
+        let switched = false;
+        mediaList.forEach(item => {
+          probeImage(item.base, url => {
+            item.checked = true;
+            item.resolvedUrl = url;
+            if (url && !switched) {
+              switched = true;
+              activeTab = 'shot';
+            }
+            draw();
+          });
+        });
+      }
+
+      function openFirstTipModal(entry) {
+        const mask = document.getElementById('tipModalMask');
+        const title = document.getElementById('tipModalTitle');
+        const diagMount = document.getElementById('tipDiagMount');
+        const ptsMount = document.getElementById('tipPointsMount');
+        const t = entry.firstTip;
+        if (!t) return;
+        title.textContent = `${entry.title} · 首次使用图解`;
+        diagMount.innerHTML = '';
+        if (entry.diagramId || (entry.media && entry.media.length)) {
+          renderVisualShowcase(entry, diagMount, { layer: 2 });
+        } else {
+          diagMount.innerHTML = '<div class="wiki-diag-note">该词条暂未配置独立图解。</div>';
+        }
+        ptsMount.innerHTML = `
+          <div class="tip-hl">${esc(t.headline)}</div>
+          <div class="tip-row"><b>什么时候值得使用</b>${esc(t.useWhen)}</div>
+          <div class="tip-row"><b>代价与限制</b>${esc(t.cost)}</div>
+          <div class="tip-row"><b>在哪里操作</b>${esc(t.entry)}</div>
+        `;
+        mask.classList.add('open');
+      }
+
+      function closeFirstTipModal() {
+        document.getElementById('tipModalMask').classList.remove('open');
+        if (isEmbed && isTipMode) {
+          try { parent.postMessage('wiki-close', '*'); } catch (_) {}
+        }
+      }
+
+      function bindSearchHandlers() {
+        const clr = document.getElementById('clearSearchBtn');
+        if (clr) clr.onclick = () => { searchQuery = ''; searchInput.value = ''; render(); };
+        app.querySelectorAll('[data-open]').forEach(el => {
+          el.onclick = () => openSlug(el.getAttribute('data-open'));
+        });
+      }
+
+      function render() {
+        const hash = (location.hash || '').replace(/^#/, '').trim();
+        if (hash.startsWith('cat/')) {
+          const cid = hash.slice(4);
+          const c = DATA.categories.find(x => x.id === cid);
+          document.title = `${c ? c.name : '分类'} · ${DATA.meta.title}`;
+          renderCategory(cid);
+        } else if (hash && bySlug[hash]) {
+          document.title = `${bySlug[hash].title} · ${DATA.meta.title}`;
+          renderArticle(bySlug[hash]);
+        } else {
+          document.title = `${DATA.meta.title} · ${DATA.meta.subtitle}`;
+          renderHome();
+        }
+      }
+
+      document.getElementById('brandHome').onclick = () => openSlug('');
+      document.getElementById('tipCloseBtn').onclick = closeFirstTipModal;
+      document.getElementById('tipOkBtn').onclick = closeFirstTipModal;
+      document.getElementById('tipModalMask').onclick = (e) => {
+        if (e.target.id === 'tipModalMask') closeFirstTipModal();
+      };
+      document.getElementById('imgLightbox').onclick = () => {
+        document.getElementById('imgLightbox').classList.remove('open');
+      };
+
+      searchInput.addEventListener('input', () => {
+        searchQuery = searchInput.value;
+        render();
+      });
+
+      modeSwitch.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.onclick = () => {
+          modeFilter = btn.getAttribute('data-mode');
+          modeSwitch.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b === btn));
+          render();
+        };
+      });
+
+      window.addEventListener('hashchange', render);
+      render();
+      if (isTipMode) {
+        const h0 = (location.hash || '').replace(/^#/, '').trim();
+        if (h0 && bySlug[h0] && bySlug[h0].firstTip) openFirstTipModal(bySlug[h0]);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -320,7 +320,11 @@
         this.interrupt();this.shown=null;this.view=id;this.place=null;this.level=id==='3d'&&this.tab==='exit'?0:this.level;this.tip.className='sts-tip';this.fit();this.refresh();this.animate(this.canvas,[{opacity:.55},{opacity:1}],155);
       },icon));
       for(const [id,[title,icon]] of Object.entries(names())){
-        this.tabs.append(btn('tab-'+id,title,()=>this.switchTab(id),icon));
+        this.tabs.append(btn('tab-'+id,title,()=>{
+          this.switchTab(id);
+          if(id==='track')window.StarryWiki.open(this.g,'passing-track',true);
+          if(id==='transfer'&&CM.Metro.stationLines(this.net,this.sid).length>1)window.StarryWiki.open(this.g,'cross-platform-transfer',true);
+        },icon));
       }
       this.tabs.style.setProperty('--count',this.tabs.childElementCount);
       this.views.setAttribute('aria-label',tr('预览视角','Preview'));
@@ -604,6 +608,7 @@
       if(this.compareBtn)this.compareBtn.disabled=same(this.initial,p);
       if(this.bpBtn)this.bpBtn.setAttribute('aria-pressed',String(this.tab==='blueprint'));
       this.applyBtn.disabled=!!this.preview.unchanged||!!this.place||!!error||same(this.initial,p);
+      this.applyBtn.title=error?tr('无法加入草案：','Cannot apply: ')+error:this.place?tr('请先在画布中点击放置或取消当前放置','Place or cancel the active item first'):(this.preview.unchanged||same(this.initial,p))?tr('尚未做出改动','No changes yet'):tr('将本次车站改造加入草案','Add station changes to draft');
       this.money.replaceChildren(text(tr('预计增量 ▾','Estimate ▾'),'small'),text(error?'—':(cost>0&&!same(this.initial,p)?'+':'')+U.fmtMoney(same(this.initial,p)?0:cost||0,1),'b'));
       this.money.title=tr('点击查看费用来源明细（不含区间改线及配车）','Click for itemized cost breakdown');
       if(changed&&oldCost&&this.money.textContent!==oldCost)this.animate(this.money,[{opacity:.6,transform:'translateY(3px)'},{opacity:1,transform:'none'}],210);
@@ -652,6 +657,10 @@
           trail.push(text('›'),btn('crumb-fac',titles.facility,()=>this.switchTab('facility')));
         }
         trail.push(text('›'),text(titles[this.tab]||this.tab,'b'));
+        if(this.g.ruleset!=='lite'&&(this.tab==='track'||this.tab==='transfer'&&CM.Metro.stationLines(this.net,this.sid).length>1)){
+          const track=this.tab==='track';
+          trail.push(window.StarryWiki.button(this.g,track?'passing-track':'cross-platform-transfer',track?'? 越行线':'? 同台换乘'));
+        }
         this.body.append(cls('crumb',...trail));
       }
       this['show'+this.tab](p);

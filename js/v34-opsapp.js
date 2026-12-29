@@ -501,6 +501,11 @@
       h('div', { class: 'mc-brand' }, h('span', { class: 'mc-logo' }, ic('chip', 20)), h('div', null, h('b', null, '地铁芯'), h('small', null, '线网管理系统'))),
       h('div', { class: 'mc-nav-list' }, Object.values(navs)),
       stateEl,
+      h('button', { class: 'mc-exit', 'aria-label': '轨道交通百科', style: { marginBottom: '6px', background: '#eff6ff', color: '#1d4ed8' }, onclick: function () {
+        if (!window.StarryWiki) return;
+        const map = { security: 'security-check', fare: 'fare-policy', finance: 'fares-and-subsidy', stations: 'entry-facilities', fleet: 'train-models-consist', lines: 'headway-and-signal', bgrail: 'background-rail', standards: 'metro-core-and-layers' };
+        window.StarryWiki.open(g, map[st.root] || '');
+      } }, ic('book', 16), h('span', { class: 'lb' }, '百科手册')),
       h('button', { class: 'mc-exit', 'aria-label': '回到城市', onclick: function () { close(); } }, ic('back', 16), h('span', { class: 'lb' }, '回到城市')));
     // 顶栏：当前位置（详情页带返回箭头）与城市、日期
     const setBar = function (crumbs) {

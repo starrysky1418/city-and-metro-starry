@@ -888,7 +888,7 @@
   // 位置、宽度、线路独立参数、非默认层级等需要设计图表达的项目仍完整保留。
   function isBasic(p,original,st,net){
     const first=p.platforms[0], defaultType=p.platforms.some(q=>D.type(q.floor)===st.type)?st.type:D.type(first.floor);
-    if(!same(p.exits,original.exits)||p.transfers.some(t=>t.kind!=='shared'||t.flip))return false;
+    if(!same(p.exits,original.exits)||!same(p.reserve||null,original.reserve||null)||p.transfers.some(t=>t.kind!=='shared'||t.flip))return false;
     const pair=p.transfers[0];
     if(p.hall!==hallOf(floorOf(defaultType)))return false;
     for(let i=0;i<p.platforms.length;i++){
@@ -1100,7 +1100,7 @@
     const access=disconnected?.length?disconnected.map(d=>d.name).join('、')+' 口未连接步行道路，建议调整位置':'';
     return result({placement,repairable:!!(access||placement)},[placement?.error,access].filter(Boolean).join(' · '));
   };
-  const stationFields=['size','type','pl','pf','ax','axAuto','lv','pd','po','xp','design','finish'];
+  const stationFields=['size','type','pl','pf','ax','axAuto','lv','pd','po','xp','passing','design','finish'];
   D.compareTransfers=function(g,sid,plan,a,b,scale=1){
     const net=g.draft?.net||g.net,st=net.stations[sid];
     if(!st||!plan?.platforms)return null;

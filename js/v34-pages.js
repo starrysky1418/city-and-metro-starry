@@ -3247,7 +3247,7 @@
   // ======================== 页面：帮助 ========================
   UI.prototype.page_help = function () {
     const el = h('div');
-    el.appendChild(h('div', { class: 'row', style: { marginBottom: '8px' } }, this.guideBtn(null, '新手指南')));
+    el.appendChild(h('div', { class: 'row', style: { marginBottom: '8px' } }, this.guideBtn(null, '新手指南'), window.StarryWiki.button(this.g(), '', '轨道交通百科')));
     // 键位取自「设置 → 键位」（可自定义）
     const K = CM.Keys, kk = function () { return Array.prototype.map.call(arguments, function (id) { return K.hint(id) || '—'; }).join(' / '); };
     const rows = [['鼠标左键拖动 / ' + kk('cam.up', 'cam.left', 'cam.down', 'cam.right'), '平移地图'], ['滚轮 / ' + kk('cam.zoomIn', 'cam.zoomOut'), '缩放'],
