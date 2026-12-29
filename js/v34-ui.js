@@ -1600,7 +1600,7 @@
     const colorLine = T.chain && net.lines[T.lineChoice];
     const lineColor = colorLine ? colorLine.color : T.nextLineColor(true);
     const nMulti = this.multi ? this.multi.stations.size + this.multi.segs.size : 0;
-    const key = [T.tool, T.chain, T.lineChoice, T.buildType, T.stationSize, T.platLen, T.platForm, T.stationMode, T.linkFrom, T.linkWidth, T.curveMode, T.coTrackMode ? 1 : 0, T.pointMode, T.bends.length, T.newLineSpeed, T.newLineSys, g.draft ? g.draft.ver : 0, g.clock.y, gridOn, snapOn, lineColor, nMulti, T.meas.pts.length].join('|');
+    const key = [T.tool, T.chain, T.lineChoice, T.buildType, T.stationSize, T.platLen, T.platForm, T.stationMode, T.linkFrom, T.linkWidth, T.curveMode, T.coTrackMode ? 1 : 0, T.pointMode, T.elevNext, T.bends.length, T.newLineSpeed, T.newLineSys, g.draft ? g.draft.ver : 0, g.clock.y, gridOn, snapOn, lineColor, nMulti, T.meas.pts.length].join('|');
     if (key === this._toKey && !el.classList.contains('hidden')) return;
     const sameStep = el.dataset.tool === T.tool && el.dataset.chain === String(T.chain || '');
     const scrollTop = sameStep && !el.classList.contains('hidden') ? el.scrollTop : 0;
@@ -1670,7 +1670,32 @@
             if (focused) el.querySelector('[data-point="' + id + '"]')?.focus({ preventScroll: true });
           } }, h('span', { class: 'full-label' }, label), h('span', { class: 'tb-short', 'aria-hidden': 'true' }, id === 'bend' ? 'Bend' : 'Node'));
       };
-      const nodeButton = pointButton('virtual', '虚拟节点', '在绘线中放置不停车的虚拟节点');
+      const elevActive = T.pointMode === 'elev';
+      const curName = CFG.metro.typeName[T.buildType] || T.buildType;
+      const availTypes = (M.sysTypes(T.drawSysLine()) || ['underground', 'surface', 'elevated']).filter(function (t) { return t !== T.buildType; });
+      if (!T.elevNext || T.elevNext === T.buildType || availTypes.indexOf(T.elevNext) < 0) T.elevNext = availTypes[0] || 'underground';
+      const nextName = CFG.metro.typeName[T.elevNext] || T.elevNext;
+      const elevButton = availTypes.length ? h('button', {
+        class: 'btn sm vnode-toggle' + (elevActive ? ' primary' : ''),
+        type: 'button', 'data-point': 'elev', 'data-act': 'build.elev', 'aria-pressed': String(elevActive),
+        'aria-label': '高度转换点',
+        'data-tip': elevActive
+          ? '只需在地图上点 1 下：此点之前保持「' + curName + '」，此点之后自动切换为「' + nextName + '」并退出高度点模式'
+          : '在绘线中放置不停车的高架/地面/地下高度转换点（点击或按快捷键后选定目标，再点地图 1 下即自动切换）',
+        onclick: function (e) {
+          const focused = document.activeElement === e.currentTarget;
+          T.pointMode = elevActive ? '' : 'elev';
+          self.renderToolOpts();
+          if (focused) el.querySelector('[data-point="elev"]')?.focus({ preventScroll: true });
+        }
+      }, h('span', { class: 'full-label' }, elevActive ? ('高度点：' + curName + '→' + nextName) : '高度转换点'), h('span', { class: 'tb-short', 'aria-hidden': 'true' }, 'Elev')) : null;
+      const elevTarget = elevActive && availTypes.length ? h('div', { class: 'seg-ctl', 'data-elev-target': '1', style: { display: 'inline-flex', alignItems: 'center' } }, availTypes.map(function (t) {
+        return h('button', {
+          type: 'button', class: T.elevNext === t ? 'on' : '',
+          'data-tip': '点地图 1 下放置高度转换点：之前保持「' + curName + '」，之后自动切换为「' + CFG.metro.typeName[t] + '」',
+          onclick: function () { T.elevNext = t; self.renderToolOpts(); }
+        }, '转' + CFG.metro.typeName[t]);
+      })) : null;
       const bendButton = T.chain ? pointButton('bend', '转弯点', '点击地图添加转弯点，再关闭此按钮以连线') : null;
       const undoBend = T.bends.length ? h('button', { class: 'btn sm vnode-toggle', type: 'button', 'data-bend-undo': '', 'aria-label': '撤销转弯点', 'data-tip': '撤销转弯点', onclick: function (e) {
         const focused = document.activeElement === e.currentTarget;
@@ -1690,7 +1715,7 @@
           T.newLineSys = v; if (CM.Fleet && !CM.Fleet.speedOpen(g.mapId, y, T.newLineSpeed || 80, v).ok) T.newLineSpeed = M.lineKmh({ sys: v }); T.fitSysType();
         }));
       const finish = T.chain ? h('button', { class: 'btn sm ghost', 'data-tip': '结束本次绘线', 'data-key-pre': self.compact() ? null : '右键', 'data-act': 'build.finish', onclick: function () { T.endChain(); } }, ic('check'), '完成') : null;
-      el.prepend(...[finish, nodeButton, bendButton, undoBend].filter(Boolean));
+      el.prepend(...[finish, bendButton, undoBend, elevButton, elevTarget].filter(Boolean));
       el.append(colorGroup, typeCtl, sizeCtl('新站'), platCtl(), formCtl(), curveCtl, coTrackCtl, speedCtl);
       if (sysCtl) el.appendChild(sysCtl);
       el.append.apply(el, snapCtl());

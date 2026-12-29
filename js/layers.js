@@ -150,6 +150,16 @@
     const box=l.custom?h('div',{class:'legend'}):nativeLegend.call(this,id);
     const pos=this._lyPoint;
     if(id==='forecast'){forecast(this,box);if(!this.g().draft)return box;}
+    if(id==='build'){
+      const cur=this.R.layerOpt.segType||'elevated';
+      const sw=h('div',{class:'seg-ctl',style:{marginBottom:'6px'}},[['underground','地下'],['surface','地面'],['elevated','高架']].map(([v,lb])=>
+        h('button',{type:'button',class:cur===v?'on':'',onclick:()=>{
+          this._buildLayerType=v;
+          if(this.tools&&(this.tools.tool==='line'||this.tools.tool==='station')){this.tools.buildType=v;this.renderToolOpts?.();}
+          change(this,{segType:v});
+        }},lb)));
+      box.append(sw);
+    }
     if(pos||id==='forecast'||['section','transfer','profit'].includes(id)){
       const data=pos?CM.Analysis.inspect(this.R,pos.x,pos.y):CM.Analysis.summary(this.R);
       if(data&&(pos||id==='forecast'||!data.rows?.length)){
@@ -190,7 +200,7 @@
     const focus=card.contains(document.activeElement)?document.activeElement.dataset.ly:null;
     const body=card.querySelector('.lc-body'),scroll=card.dataset.layer===this.layer?body?.scrollTop:0;
     o.colorblind=!!S.get('colorBlind');
-    if(this.layer==='build')o.segType=this.tools?.buildType||'underground';
+    if(this.layer==='build')o.segType=this._buildLayerType||(this.tools&&(this.tools.tool==='line'||this.tools.tool==='station')?this.tools.buildType:'elevated');
     nativeDock.call(this,keepFocus);
     const open=this.layer!=='none'&&!!this.g();
     root.classList.toggle('cm-layer-active',open);
@@ -255,8 +265,8 @@
     if(!force&&ts-(this._lyRefresh||0)<500)return result;
     this._lyRefresh=ts;
     const card=this.legendCard;
-    if(l.id==='build'&&this.tools?.buildType&&this.R.layerOpt.segType!==this.tools.buildType){
-      this.R.layerOpt.segType=this.tools.buildType;this.R.heatKey='';
+    if(l.id==='build'&&this.tools&&(this.tools.tool==='line'||this.tools.tool==='station')&&this.tools.buildType&&this.R.layerOpt.segType!==this.tools.buildType){
+      this._buildLayerType=this.tools.buildType;this.R.layerOpt.segType=this.tools.buildType;this.R.heatKey='';this.renderDock();
     }
     if(compact(this)&&!this._lyFold&&((this.tools?.tool!=='select'&&this._lyTool!==this.tools?.tool)||!this.right.classList.contains('closed')&&this.right.dataset.stage!=='0'))fold(this,true);
     this._lyTool=this.tools?.tool;

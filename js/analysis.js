@@ -113,8 +113,14 @@
     }
     if (l === 'land') return legend(['#bfaf89','#62ad76','#e99142','#9576bb','#df687f','#168974','#418bc4','#777f95'],
       ['未开发','住宅','商业','工业','混合','公园山地','公共与地标','机场'],'按当前用地着色，点选查看人口、岗位及规划。',true);
-    if (l === 'build') return legend(['#289c8d','#db9b26','#c74267','#77849e','#5295ca'],
-      ['可设站','高密度','受限','未开放','水域'],'按网格中心初筛站址。点选按实际落点检查，建设时另验线形与间距。',true);
+    if (l === 'build') {
+      const nonUnder = (o.segType || 'underground') !== 'underground' && !!CM.WaterwayZones;
+      return nonUnder
+        ? legend(['#289c8d','#db9b26','#c74267','#77849e','#5295ca','#d6334c','#6d4ec7','#1b9aaa'],
+            ['可设站','高密度','受限','未开放','其他水域','禁桥（仅隧道）','主航道（拱/斜拉/悬索）','可打墩（低桥/连续梁）'],'点选任意水面可查看精确净空、桥墩要求与可选桥型。',true)
+        : legend(['#289c8d','#db9b26','#c74267','#77849e','#5295ca'],
+            ['可设站','高密度','受限','未开放','水域'],'地下模式水域均可走隧道；切换上方「地面 / 高架」查看河流建桥要求。',true);
+    }
     if (l === 'reach') return legend(seq,['≤ 15','15–30','30–45','45–60','60–90'].slice(0, [15,30,45,60,90].filter(x => x <= (o.reachMin || 90)).length),
       '分钟。点选起点，按步行接驳、候车、乘车和换乘时间估算。');
     if (l === 'mode') return o.modeKind && modes.includes(o.modeKind)
@@ -345,11 +351,18 @@
     return {v,total,top};
   }
   function buildCells(R) {
-    const city=R.game.city, type=R.layerOpt.segType || 'underground';
-    return memo(R,'build',[city.version,city.lockVer,city.unlockAll,city.roadVersion,R.game.clock.y,type].join('/'),() => {
+    const city=R.game.city, type=R.layerOpt.segType || 'underground', mapId=R.game.mapId, year=R.game.clock.y;
+    const showWater = type !== 'underground' && !!CM.WaterwayZones;
+    return memo(R,'build',[city.version,city.lockVer,city.unlockAll,city.roadVersion,year,type,showWater?1:0].join('/'),() => {
       const out=new Int8Array(city.N);
       for (let c=0; c<city.N; c++) {
-        if (city.lu[c]===LU.WATER && !city.landFrac[c]) { out[c]=4; continue; }
+        if (city.lu[c]===LU.WATER && !city.landFrac[c]) {
+          if (showWater) {
+            const br = CM.WaterwayZones.ruleAtCell(city, c, mapId, year);
+            out[c] = !br ? 4 : (!br.allowed ? 5 : (br.pierMode !== 'allow' ? 6 : 7));
+          } else out[c]=4;
+          continue;
+        }
         if (city.cellLocked(c) && !city.regions[city.region[c]]?.scenic) { out[c]=3; continue; }
         const check=CM.Metro.checkSite(city,c%city.W+.5,Math.floor(c/city.W)+.5,type);
         out[c]=check.ok ? (city.jobs[c]+city.pop[c] >= 1500 ? 1 : 0) : 2;
@@ -513,7 +526,7 @@
       const paint=l==='mode' && modePaint(city,Array.from({length:g.model.Z},(_,z)=>modeValues(t.P,z,t.open)),mode,rgb), tmp=[];
       for (let c=0; c<city.N; c++) {
         let v=-1, col=null, alpha=.52;
-        if (l==='build') { v=build[c]; if(v===4)continue; alpha=v===0?.24:.53; }
+        if (l==='build') { v=build[c]; if(v===4)continue; alpha=v===0?.24:(v===5?.64:v===6?.50:v===7?.34:.53); }
         else if (city.lu[c]===LU.WATER) continue;
         else if (l==='land') v=landType[city.lu[c]];
         else if (l==='mode') {
@@ -658,6 +671,18 @@
       }
       x.restore();
       x.save();x.globalCompositeOperation='destination-out';x.drawImage(state.mask,0,0);x.restore();
+      // 高架/地面模式的「建设条件」图层：直接在高清画布绘制纯矢量水域分区，再用原图矢量水域 state.mask（destination-in）精准裁切
+      if (l==='build' && (o.segType || 'underground') !== 'underground' && CM.WaterwayZones) {
+        if (!state.wcv || state.wcv.width !== cv.width || state.wcv.height !== cv.height) state.wcv = bitmap(cv.width, cv.height);
+        const wx = state.wcv.getContext('2d');
+        wx.clearRect(0, 0, cv.width, cv.height);
+        wx.save(); wx.scale(k, k);
+        wx.globalAlpha = aux.length ? alpha : 1;
+        CM.WaterwayZones.drawVector(wx, city, R.game.mapId, R.game.clock.y);
+        wx.restore();
+        wx.save(); wx.globalCompositeOperation = 'destination-in'; wx.drawImage(state.mask, 0, 0); wx.restore();
+        x.drawImage(state.wcv, 0, 0);
+      }
       state.inputs=stack.map(v=>v[0]);state.key=key;state.ver++;
     }
     if(three) R.v3.overlay('heat',cv,0,0,W,H,stackAlpha,state.ver,0);
@@ -911,6 +936,18 @@
       if(l==='land') {
         if(city.lu[c]===LU.RURAL && city.plan?.[c]) rows.push(['规划用途',uses[city.plan[c]] || '其他']);
         return card(area,rows,city.cellLocked(c)?'尚未开放建设。':'');
+      }
+      if (city.waterDistAt && city.waterDistAt(x, y) < 0 && CM.WaterwayZones) {
+        const br = CM.WaterwayZones.ruleAtXY(city, x, y, g.mapId, g.clock.y);
+        if (br) {
+          const wRows = [['水道', br.waterway.name]];
+          if (!br.allowed) {
+            wRows.push(['建桥限制', '禁止建桥（仅隧道）']);
+            return card(br.waterway.name + ' · 禁桥水域', wRows, br.reason);
+          }
+          wRows.push(['通航净空', br.minClearance + ' m'], ['河中桥墩', br.pierMode === 'allow' ? '允许打墩' : '主航道禁墩（一跨过江）'], ['可选桥型', (br.validTypes || []).map(x => x.short).join(' / ')]);
+          return card(br.waterway.name, wRows, br.waterway.note || '');
+        }
       }
       const v=CM.Metro.checkSite(city,x,y,o.segType||'underground');
       return card(area+' · '+(v.ok?'可设站':'受限'),rows,v.ok?'最终造价与冲突以建设草案为准。':v.msg);

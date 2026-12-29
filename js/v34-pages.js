@@ -1216,6 +1216,46 @@
             tc.appendChild(h('button', { class: seg.type === t ? 'on' : '', 'data-tip': '约 ' + U.fmtMoney(cost), onclick: function () { const c = (g.draft ? g.draft.net : g.net).segments[segId]; if (c && c.type !== t) g.edit(function (n) { const s = n.segments[segId], co = M.coTrackSegs(n, s); s.type = t; M.syncCoTrack(n, s, co); }); } }, CFG.metro.typeName[t]));
           }
           b.appendChild(h('div', { class: 'field' }, h('label', null, '改变建设方式（按新建计费；跨江：地下=隧道，地面/高架=桥梁）'), tc));
+          // 跨江桥型切换（Starry 3.0 阶段一）：统一按最长单段连续跨水 ≥35 m 判定，避免多条小河累计误判为大桥
+          if (seg.type !== 'underground' && (geo.maxWaterSpanM || 0) >= 35 && CM.BridgesData) {
+            const wid = geo.maxWaterZoneId || undefined;
+            const br = CM.BridgesData.resolve(g.mapId, g.clock.y, geo.maxWaterSpanM, wid);
+            if (br.allowed && br.validTypes && br.validTypes.length) {
+              const curTid = (seg.bridgeType && br.validTypes.some(function (x) { return x.id === seg.bridgeType; })) ? seg.bridgeType : (br.recommendedType ? br.recommendedType.id : br.validTypes[0].id);
+              const bc = h('div', { class: 'seg-ctl', style: { marginTop: '6px', flexWrap: 'wrap' } });
+              const isLite = g.ruleset === 'lite';
+              const isBuiltSeg = !!(g.net.segments && g.net.segments[segId]);
+              for (const bt of br.validTypes) {
+                const segCost = M.trackCost(geo, seg.type, g.clock.y, undefined, bt.id);
+                const tipText = bt.desc + ' · 跨水造价 ×' + bt.costK.toFixed(2) + '（整段约 ' + U.fmtMoney(segCost) + (isBuiltSeg && !isLite ? '，既有桥改建需入草案收费' : '') + '）';
+                bc.appendChild(h('button', { class: curTid === bt.id ? 'on' : '', 'data-tip': tipText, onclick: function () {
+                  if (isLite && !g.draft) {
+                    const s2 = g.net.segments[segId];
+                    if (s2) {
+                      s2.bridgeType = bt.id;
+                      const co = M.coTrackSegs(g.net, s2);
+                      for (const c of co) if (g.net.segments[c.id]) g.net.segments[c.id].bridgeType = bt.id;
+                      g.compiled = CM.RailConcessions ? CM.RailConcessions.compile(g.net, g) : M.compile(g.net, g.city);
+                      g.netVersion++; g.touch(); g.emit('net');
+                    }
+                  } else {
+                    g.edit(function (n) {
+                      const s2 = n.segments[segId];
+                      if (!s2) return;
+                      const co = M.coTrackSegs(n, s2);
+                      s2.bridgeType = bt.id;
+                      for (const c of co) if (n.segments[c.id]) n.segments[c.id].bridgeType = bt.id;
+                    });
+                  }
+                  self.rerenderPage();
+                } }, bt.short + ' ×' + bt.costK.toFixed(2)));
+              }
+              const pierTip = br.pierMode === 'allow' ? '可打墩' : '主航道禁墩 · 一跨过江';
+              b.appendChild(h('div', { class: 'field' },
+                h('label', null, '跨江桥型（' + br.waterway.name + ' · 净空 ' + br.minClearance + ' m · ' + pierTip + '）'),
+                bc));
+            }
+          }
           // 线形（v2.1）：平滑曲线（转弯点为控制柄）或穿过转弯点；长度变化按线形调整规则计费
           const cc = h('div', { class: 'seg-ctl', style: { marginTop: '8px' } });
           for (const cv of [['smooth', '平滑曲线'], ['pass', '穿过转弯点']]) cc.appendChild(h('button', { class: !!seg.curve === (cv[0] === 'smooth') ? 'on' : '', onclick: function () { const c = (g.draft ? g.draft.net : g.net).segments[segId]; if (c && !!c.curve !== (cv[0] === 'smooth')) g.edit(function (n) { const s2 = n.segments[segId], co = M.coTrackSegs(n, s2); if (cv[0] === 'smooth') s2.curve = 'arc'; else delete s2.curve; M.syncCoTrack(n, s2, co); }); } }, cv[1]));

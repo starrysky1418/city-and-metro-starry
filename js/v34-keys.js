@@ -22,6 +22,7 @@
     ['tool.demolish', '拆除', 'tool', ['KeyM', 'Delete']],
     ['tool.measure', '测距', 'tool', ['KeyO']],
     ['build.finish', '结束本次绘线', 'build', ['Enter']],
+    ['build.elev', '切换高度转换点（绘线）', 'build', ['KeyY']],
     ['build.back', '撤回转弯点 / 草案上一步', 'build', ['Backspace']],
     ['build.undo', '撤销', 'build', ['Ctrl+KeyZ']],
     ['build.redo', '重做', 'build', ['Ctrl+KeyY', 'Ctrl+Shift+KeyZ']],

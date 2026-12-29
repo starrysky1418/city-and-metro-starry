@@ -494,6 +494,119 @@
     });
   }
 
+  function renderBridgesWaterways(mount){
+    const inkCol='#1e293b', mutedCol='#5a6c7d';
+    const appendEl=(parent,markup)=>{parent.insertAdjacentHTML('beforeend',markup);return parent.lastElementChild;};
+    player(mount,'桥梁与跨水纵断面示意','br',{
+      types:'六种桥型结构',
+      clearance:'净空与引桥坡度',
+      channel:'主航道禁墩',
+      tunnel:'桥梁 vs 水下隧道'
+    },'types',(svg,id)=>{
+      svg.setAttribute('viewBox','0 0 540 248');
+      const water='<rect x="0" y="176" width="540" height="72" fill="#cfe6f7"/><path d="M0 176Q68 171 135 176T270 176T405 176T540 176" fill="none" stroke="#85bce4" stroke-width="2"/>';
+      const banks='<path d="M0 132H118L134 176H0Z" fill="#dfe8df"/><path d="M422 132H540V176H406Z" fill="#dfe8df"/>';
+      if(id==='types'){
+        svg.innerHTML=water+
+          '<rect x="12" y="14" width="164" height="96" rx="10" fill="#fff" stroke="#d9e4ee"/>'+
+          '<path d="M22 68H166" stroke="#8c5a44" stroke-width="5"/><path d="M36 92Q56 66 76 92M76 92Q96 66 116 92M116 92Q136 66 156 92" fill="none" stroke="#a8684c" stroke-width="4"/>'+
+          label(94,30,'① 砖石连拱 / 低桥',inkCol)+label(94,104,'≤8m · ×1.00',mutedCol)+
+
+          '<rect x="188" y="14" width="164" height="96" rx="10" fill="#fff" stroke="#d9e4ee"/>'+
+          '<path d="M198 62H342L342 68Q310 78 298 68Q270 78 242 68Q220 78 198 68Z" fill="#9fb0bf"/>'+
+          '<path d="M242 70V94M298 70V94" stroke="#7d8f9e" stroke-width="6"/>'+
+          label(270,30,'② 变截面连续梁',inkCol)+label(270,104,'≤22m · ×1.22',mutedCol)+
+
+          '<rect x="364" y="14" width="164" height="96" rx="10" fill="#fff" stroke="#d9e4ee"/>'+
+          '<path d="M374 74H518M384 52H508M384 74L404 52L424 74L444 52L464 74L484 52L504 74" fill="none" stroke="#5c6c7c" stroke-width="2.5"/>'+
+          '<path d="M384 74V94M508 74V94" stroke="#7d8f9e" stroke-width="6"/>'+
+          label(446,30,'③ 下承式钢桁梁',inkCol)+label(446,104,'≤30m · ×1.38',mutedCol)+
+
+          '<rect x="12" y="122" width="164" height="96" rx="10" fill="#fff" stroke="#d9e4ee"/>'+
+          '<path d="M22 184H166" stroke="#546677" stroke-width="4"/><path d="M30 184Q94 128 158 184" fill="none" stroke="#c63a32" stroke-width="4.5"/>'+
+          '<path d="M56 164V184M75 156V184M94 154V184M113 156V184M132 164V184" stroke="#8597a8" stroke-width="1.5"/>'+
+          label(94,138,'④ 系杆拱 / 钢拱',inkCol)+label(94,212,'≤46m · ×1.52',mutedCol)+
+
+          '<rect x="188" y="122" width="164" height="96" rx="10" fill="#fff" stroke="#d9e4ee"/>'+
+          '<path d="M198 184H342" stroke="#546677" stroke-width="4"/><path d="M228 142V198M312 142V198" stroke="#64748b" stroke-width="5"/>'+
+          '<path d="M228 146L204 184M228 146L250 184M228 154L266 184M312 146L336 184M312 146L290 184M312 154L274 184" stroke="#6e8094" stroke-width="1.4"/>'+
+          label(270,138,'⑤ 斜拉桥（两岸立塔）',blue)+label(270,212,'≤56m · ×1.85',mutedCol)+
+
+          '<rect x="364" y="122" width="164" height="96" rx="10" fill="#fff" stroke="#d9e4ee"/>'+
+          '<path d="M374 184H518" stroke="#546677" stroke-width="4"/><path d="M402 142V198M490 142V198" stroke="#64748b" stroke-width="5"/>'+
+          '<path d="M374 184Q390 170 402 144Q446 186 490 144Q502 170 518 184" fill="none" stroke="#475569" stroke-width="2.5"/>'+
+          '<path d="M418 164V184M432 172V184M446 174V184M460 172V184M474 164V184" stroke="#7d8f9e" stroke-width="1.3"/>'+
+          label(446,138,'⑥ 悬索桥（超大跨）',blue)+label(446,212,'≤68m · ×2.35',mutedCol);
+        const tr=appendEl(svg,`<rect x="200" y="178" width="24" height="6" rx="2" fill="${blue}"/>`);
+        return {duration:6,start:2,
+          note:'造价系数仅乘在跨水附加费上；可打墩窄河优先 ①/②，通航主航道按净空与跨度自动匹配 ④/⑤/⑥。',
+          steps:[[0,'六种桥型随年代解锁，净空与最大单跨依次提升，跨水造价系数从 ×1.00 到 ×2.35。'],
+            [3,'主航道禁墩河流（如黄浦江）自动采用两岸立塔/立拱一跨过江，河中零桥墩。']],
+          update(t){tr.setAttribute('x',String(200+(t/6)*118));}};
+      }
+      if(id==='clearance'){
+        svg.innerHTML=water+banks+
+          '<path d="M18 132H74C108 132 114 82 148 82H392C426 82 432 132 466 132H522" fill="none" stroke="#2f66d0" stroke-width="5"/>'+
+          '<path d="M138 42V176M402 42V176" stroke="#64748b" stroke-width="6"/>'+
+          '<path d="M138 48L210 82M138 56L248 82M402 48L330 82M402 56L292 82" stroke="#7d8f9e" stroke-width="1.6"/>'+
+          '<path d="M108 132H134C144 132 148 122 162 122H378C392 122 396 132 406 132H432" fill="none" stroke="#d6334c" stroke-width="2.5" stroke-dasharray="6 4"/>'+
+          badge(46,132,56,'远岸站',jade)+badge(494,132,56,'远岸站',jade)+
+          '<path d="M270 86V172" stroke="#167c97" stroke-width="1.8" stroke-dasharray="4 3"/>'+
+          label(270,72,'通航净空 32 m（引桥充足）',blue)+
+          label(270,115,'贴岸设站：引桥过短，净空不足！','#c74267');
+        const ship=appendEl(svg,'<g><path d="M-28 0H28L22 12H-22Z" fill="#475569"/><rect x="-14" y="-16" width="24" height="16" rx="2" fill="#d97706"/><rect x="-6" y="-26" width="10" height="10" fill="#f8fafc" stroke="#64748b"/></g>');
+        const tr=appendEl(svg,`<rect x="20" y="126" width="28" height="8" rx="3" fill="${blue}"/>`);
+        return {duration:8,start:3,
+          note:'高净空航道要求两岸留出足够引桥爬坡距离；若车站紧贴河岸，可改走水下隧道或把车站适当退后。',
+          steps:[[0,'列车从远岸高架站出发，沿缓坡爬升至 32 m 通航净空高度。'],
+            [4,'万吨货轮从高净空主跨下方顺利通过；红色虚线示意贴岸设站时引桥爬不够高。']],
+          update(t){
+            const u=t/8;
+            ship.setAttribute('transform',`translate(${165+u*210},166)`);
+            const x=20+u*470;
+            const y=x<74||x>466?126:(x<148?126-((x-74)/74)*50:(x>392?76+((x-392)/74)*50:76));
+            tr.setAttribute('x',String(x));tr.setAttribute('y',String(y));
+          }};
+      }
+      if(id==='channel'){
+        svg.innerHTML=water+banks+
+          '<path d="M18 118H522" stroke="#2f66d0" stroke-width="5"/>'+
+          '<path d="M126 36V176M414 36V176" stroke="#64748b" stroke-width="7"/>'+
+          '<path d="M126 44L68 118M126 44L204 118M126 54L250 118M414 44L472 118M414 44L336 118M414 54L290 118" stroke="#7d8f9e" stroke-width="1.6"/>'+
+          '<rect x="148" y="130" width="244" height="40" rx="6" fill="rgba(109,78,199,.12)" stroke="#6d4ec7" stroke-dasharray="5 3"/>'+
+          label(270,154,'主航道禁墩区 · 河中零桥墩','#6d4ec7')+
+          label(126,26,'岸边主塔',inkCol)+label(414,26,'岸边主塔',inkCol);
+        const ship=appendEl(svg,'<g><path d="M-34 0H34L26 13H-26Z" fill="#334155"/><rect x="-22" y="-14" width="18" height="14" fill="#2563eb"/><rect x="-2" y="-14" width="18" height="14" fill="#dc2626"/></g>');
+        return {duration:7,start:2.5,
+          note:'在「建设条件」图层切到高架/地面模式，紫色水域即为主航道禁墩区；青绿色为可打墩窄河。',
+          steps:[[0,'主航道禁墩水域禁止在河心立墩，系统自动把双塔或拱座立在两岸岸边。'],
+            [3.5,'主跨一跨飞跃整条江面，货轮安全通航无阻挡。']],
+          update(t){ship.setAttribute('transform',`translate(${165+(t/7)*210},166)`);}};
+      }
+      svg.innerHTML=water+
+        '<path d="M0 120H110L132 176H0Z" fill="#dfe8df"/><path d="M430 120H540V176H408Z" fill="#dfe8df"/>'+
+        '<rect x="0" y="216" width="540" height="32" fill="#cbd5e1"/>'+
+        '<path d="M18 112H118C136 112 142 74 166 74H374C398 74 404 112 422 112H522" fill="none" stroke="#2f66d0" stroke-width="4.5"/>'+
+        '<path d="M150 74Q270 22 390 74" fill="none" stroke="#c63a32" stroke-width="4"/>'+
+        label(270,38,'方案 A：高架跨江大桥（受禁桥/净空限制）',blue)+
+        '<path d="M18 156H104C136 156 146 226 178 226H362C394 226 404 156 436 156H522" fill="none" stroke="#0f766e" stroke-width="5" stroke-dasharray="9 5"/>'+
+        label(270,210,'方案 B：水下盾构隧道（无视禁桥，直连地下站）',jade);
+      const tTop=appendEl(svg,`<rect x="24" y="106" width="24" height="7" rx="2" fill="${blue}"/>`);
+      const tBot=appendEl(svg,`<rect x="24" y="150" width="24" height="7" rx="2" fill="${jade}"/>`);
+      return {duration:8,start:3,
+        note:'绘线时按 Y 键打开「高度转换点」，只需点 1 下地图即可在岸边完成 高架↔地下 切换。',
+        steps:[[0,'同一条宽江可选上方跨江桥梁，或下方水下隧道下穿江底。'],
+          [4,'核心景观区（如外滩、维港、西湖）禁止建桥，必须采用方案 B 水下隧道穿越。']],
+        update(t){
+          const u=t/8, x=24+u*468;
+          const yTop=x<118||x>422?106:(x<166?106-((x-118)/48)*38:(x>374?68+((x-374)/48)*38:68));
+          const yBot=x<104||x>436?150:(x<178?150+((x-104)/74)*70:(x>362?220-((x-362)/74)*70:220));
+          tTop.setAttribute('x',String(x));tTop.setAttribute('y',String(yTop));
+          tBot.setAttribute('x',String(x));tBot.setAttribute('y',String(yBot));
+        }};
+    });
+  }
+
   Diagrams.render = function (id, mount, opts) {
     if (!mount) return;
     if (id === 'cross-platform-transfer') return renderCrossPlatform(mount, opts);
@@ -504,6 +617,7 @@
     if (id === 'turnback-track') return renderTurnbackTrack(mount, opts);
     if (id === 'entry-facilities') return renderEntryFacilities(mount, opts);
     if (id === 'station-exits') return renderStationExits(mount, opts);
+    if (id === 'bridges-waterways') return renderBridgesWaterways(mount, opts);
     mount.innerHTML = `<div class="wiki-diag-note">暂无对应图解（${esc(id)}）</div>`;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

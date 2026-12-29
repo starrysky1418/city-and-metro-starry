@@ -240,9 +240,12 @@
     }
     if (line) {
       const bend = el.querySelector('[data-point="bend"]'), undo = el.querySelector('[data-bend-undo]');
+      const elev = el.querySelector('[data-point="elev"]'), elevTarget = el.querySelector('[data-elev-target]');
       const finish = el.querySelector('[data-act="build.finish"]');
       if (bend) items.push(bend);
       if (undo) items.push(undo);
+      if (elev) items.push(elev);
+      if (elevTarget) items.push(elevTarget);
       if (finish) items.push(finish);
     }
     const labels = {

@@ -14,7 +14,7 @@
     this.newLineColor = null; this.newLineSpeed = null; this.newLineSys = null;   // newLineSys：新线路的制式（v3.6，CFG.systems）
     this.curveMode = CM.Settings.get('curveMode') === 'pass' ? 'pass' : 'smooth';   // 绘线线形（v2.1）
     this.coTrackMode = false;   // 同两站已有其他线路轨道时：false=默认修建独立新轨道，true=共线运营（0 成本沿用既有轨道）
-    this.chain = null; this.bends = []; this.pointMode = '';
+    this.chain = null; this.bends = []; this.pointMode = ''; this.elevNext = 'elevated';
     this.cursor = null; this.hover = null; this.hint = null; this.meas = { pts: [], done: false };
     this.ptr = null; this.drag = null;
     this.touches = new Map(); this.pinch = null; this.multiTouch = false;
@@ -183,7 +183,7 @@
     if (this.tool !== 'line') return '';
     if (e.ctrlKey || e.metaKey || e.altKey) return 'virtual';
     if (e.shiftKey) return 'bend';
-    return this.pointMode;
+    return this.pointMode === 'elev' ? 'virtual' : this.pointMode;
   };
   // 抓住地图手柄后固定当前视野，避免镜头还在向定位目标移动。
   Tools.prototype.stopCameraMotion = function () {
@@ -1230,6 +1230,15 @@
     }
     this.lineChoice = r.lid; target = r.to;
     this.chain = target; this.bends = [];
+    // 高度转换点单次生效：点 1 下地图放完转换点后，自动把后续建设方式切到目标高度并退出高度点模式
+    if (virt && this.pointMode === 'elev') {
+      const prevT = this.buildType;
+      const nextT = (this.elevNext && this.elevNext !== prevT) ? this.elevNext : (prevT === 'underground' ? 'elevated' : 'underground');
+      this.buildType = nextT;
+      this.pointMode = '';
+      this.elevNext = prevT;
+      ui.toast('已放置高度转换点（前段：' + CFG.metro.typeName[prevT] + ' → 后段已切换为：' + CFG.metro.typeName[nextT] + '），继续点击放置下一站', 'good');
+    }
     const net = this.net();
     const tp = M.lineTopo(net, r.lid);
     if (tp.topo === 'loop') { ui.toast(net.lines[r.lid].name + ' 已形成环线', 'good'); this.chain = null; this.lineLock = false; }
@@ -1505,6 +1514,11 @@
       case 'tool.demolish': this.setTool('demolish'); break;
       case 'tool.measure': this.setTool(this.tool === 'measure' ? 'select' : 'measure'); break;
       case 'build.finish': if (this.tool === 'line') this.endChain(); else return; break;
+      case 'build.elev':
+        if (this.tool !== 'line') return;
+        this.pointMode = this.pointMode === 'elev' ? '' : 'elev';
+        ui.renderToolOpts();
+        break;
       case 'build.back':
         if (this.tool === 'line' && this.undoBend()) break;
         if (!g.draft) return;

@@ -9,9 +9,9 @@
     1: { id: 1, name: '低矮跨水桥 / 砖石连拱', short: '砖石/低桥', from: 1860, maxClear: 8,  minSpan: 25,  maxSpan: 80,   pier: 'allow',   costK: 1.00, desc: '早期砖石连拱、现代混凝土箱梁；适合小河与低净空可打墩水道' },
     2: { id: 2, name: '变截面连续梁桥',         short: '连续梁桥', from: 1950, maxClear: 22, minSpan: 50,  maxSpan: 180,  pier: 'allow',   costK: 1.22, desc: '鱼腹式箱梁，适合宽但不通航或中等净空可打墩水道' },
     3: { id: 3, name: '下承式钢桁梁桥',         short: '钢桁架桥', from: 1860, maxClear: 30, minSpan: 80,  maxSpan: 300,  pier: 'channel', costK: 1.38, desc: '经典钢桁结构，1860 年代即解锁，少打墩中大跨主力' },
-    4: { id: 4, name: '系杆拱 / 钢拱桥',        short: '钢拱桥',   from: 1900, maxClear: 36, minSpan: 100, maxSpan: 420,  pier: 'channel', costK: 1.52, desc: '抛物线拱肋+竖直吊杆，景观河道与中宽航道主力（支持 1~4 连拱）' },
-    5: { id: 5, name: '斜拉桥',                 short: '斜拉桥',   from: 1970, maxClear: 56, minSpan: 150, maxSpan: 1000, pier: 'channel', costK: 1.85, desc: '高塔扇形拉索，现代大江大河与跨海主航道主力（1~3 塔）' },
-    6: { id: 6, name: '悬索桥',                 short: '悬索桥',   from: 1883, maxClear: 68, minSpan: 450, maxSpan: 2200, pier: 'forbid',  costK: 2.35, desc: '巨型门式桥塔+抛物线主缆，超宽海峡与超高净空主航道专属（2~3 塔）' }
+    4: { id: 4, name: '系杆拱 / 钢拱桥',        short: '钢拱桥',   from: 1900, maxClear: 46, minSpan: 100, maxSpan: 560,  pier: 'channel', costK: 1.52, desc: '抛物线拱肋+竖直吊杆，景观河道与中宽航道主力（支持一跨过江大拱或 2~4 连拱）' },
+    5: { id: 5, name: '斜拉桥',                 short: '斜拉桥',   from: 1970, maxClear: 56, minSpan: 150, maxSpan: 1000, pier: 'channel', costK: 1.85, desc: '高塔扇形拉索，现代大江大河与跨海主航道主力（岸边双塔一跨过江或 3 塔）' },
+    6: { id: 6, name: '悬索桥',                 short: '悬索桥',   from: 1883, maxClear: 68, minSpan: 350, maxSpan: 2200, pier: 'forbid',  costK: 2.35, desc: '巨型门式桥塔+抛物线主缆，大跨通航航道与跨海海峡主力（2~3 塔）' }
   };
 
   // 默认普通小河规则（未单独命名的支流/排水渠统一兜底）
@@ -26,7 +26,7 @@
     // ---- 中国大陆（14 城） ----
     sh: [
       { id: 'huangpu-core', name: '黄浦江（外滩—陆家嘴—徐汇核心段）', allow: 'no', clearance: 0, pier: 'forbid', minSpan: 0, types: [], note: '核心风貌区且无引桥空间，仅限水下隧道' },
-      { id: 'huangpu-outer', name: '黄浦江（闵行奉贤南段 / 杨浦以北）', allow: 'yes', clearance: 32, pier: 'channel', minSpan: 350, types: [5, 6], note: '高净空主航道，对应闵浦二桥模式' },
+      { id: 'huangpu-outer', name: '黄浦江（闵行奉贤南段 / 杨浦以北）', allow: 'yes', clearance: 32, pier: 'channel', minSpan: 350, types: [4, 5, 6], note: '高净空主航道禁墩（一跨过江），支持钢拱/斜拉/悬索（卢浦/南浦/杨浦/闵浦模式）' },
       { id: 'yangtze-mouth', name: '长江口（南支—长兴岛—崇明岛）', allow: 'yes', clearance: 50, pier: 'channel', minSpan: 700, types: [5, 6], note: '超宽跨江，主跨外可接水上引桥' },
       { id: 'suzhou-creek', name: '苏州河（内环外）', allow: 'yes', clearance: 8, pier: 'allow', minSpan: 40, types: [1, 2], note: '内环内优先隧道，外环外可建低桥' },
       { id: 'sh-lakes', name: '淀山湖 / 滴水湖', allow: 'no', clearance: 0, pier: 'forbid', minSpan: 0, types: [], note: '水源与景观保护，仅隧道或绕岸' },
@@ -41,7 +41,7 @@
     ],
     sz: [
       { id: 'shenzhen-bay', name: '深圳湾（后海湾）', allow: 'yes', clearance: 35, pier: 'channel', minSpan: 250, types: [4, 5], note: '浅滩可打墩接长引桥，主航道禁墩' },
-      { id: 'sz-ports', name: '前海湾 / 大铲湾 / 盐田港海域', allow: 'yes', clearance: 48, pier: 'channel', minSpan: 500, types: [5, 6], note: '港区超高净空' },
+      { id: 'sz-ports', name: '赤湾—大铲湾深水航道 / 盐田港外海', allow: 'yes', clearance: 48, pier: 'channel', minSpan: 500, types: [5, 6], note: '深水港区外海主航道超高净空；前海湾内湾（沿江高速走廊）可建常规跨海高架' },
       { id: 'sz-rivers', name: '深圳河 / 茅洲河 / 观澜河 / 坪山河', allow: 'yes', clearance: 8, pier: 'allow', minSpan: 40, types: [1, 2], note: '可打墩低桥' }
     ],
     bj: [
@@ -86,7 +86,8 @@
       { id: 'qd-rivers', name: '大沽河 / 墨水河 / 白沙河', allow: 'yes', clearance: 8, pier: 'allow', minSpan: 40, types: [1, 2], note: '可打墩低桥' }
     ],
     su: [
-      { id: 'su-lakes', name: '金鸡湖 / 独墅湖 / 石湖 / 古城护城河 / 太湖', allow: 'no', clearance: 0, pier: 'forbid', minSpan: 0, types: [], note: '保护湖岸天际线与古城风貌，仅隧道' },
+      { id: 'su-lakes', name: '独墅湖 / 石湖 / 古城护城河 / 太湖', allow: 'no', clearance: 0, pier: 'forbid', minSpan: 0, types: [], note: '保护湖岸生态与古城风貌，仅隧道' },
+      { id: 'jinjihu', name: '金鸡湖', allow: 'yes', clearance: 8, pier: 'allow', minSpan: 60, types: [1, 2, 4], note: '现实已有金鸡湖大桥，允许建跨湖景观桥（也可走湖底隧道）' },
       { id: 'yangcheng', name: '阳澄湖（局部窄处）', allow: 'yes', clearance: 10, pier: 'allow', minSpan: 60, types: [1, 2], note: '长跨但可打桩' },
       { id: 'su-canals', name: '京杭大运河 / 娄江 / 胥江', allow: 'yes', clearance: 10, pier: 'channel', minSpan: 60, types: [2, 3, 4], note: '内河通航水道' }
     ],
@@ -218,7 +219,9 @@
   function resolve(mapId, year, spanM, waterwayId) {
     const cid = baseCityId(mapId);
     const list = CITY_WATERWAYS[cid] || [];
-    const ww = (waterwayId && list.find(w => w.id === waterwayId)) || list.find(w => w.allow !== 'no') || DEFAULT_WATERWAY;
+    const ww = waterwayId === 'default'
+      ? DEFAULT_WATERWAY
+      : ((waterwayId && list.find(w => w.id === waterwayId)) || list.find(w => w.allow !== 'no') || DEFAULT_WATERWAY);
     const y = Number(year) || 2020;
     const span = Math.max(20, Number(spanM) || 120);
 
@@ -229,15 +232,24 @@
       return { allowed: false, waterway: ww, reason: `${ww.name}仅允许 ${ww.untilYear} 年前建桥，现代请改走水下隧道`, minClearance: 0, validTypes: [], recommendedType: null, approachLenM: 0 };
     }
 
-    // 小型跨水（≤100 m 且非禁墩高净空）沿用普通高架/低桥规则
-    let validIds = (ww.types || [1, 2]).filter(id => TYPES[id] && y >= TYPES[id].from);
+    // 严格按年代 + 净空 + 主航道最小跨度筛选合法桥型（可打墩水道允许多跨，不限制单跨上限）
+    const reqSpan = ww.pier === 'allow' ? 0 : (ww.minSpan || 0);
+    const fits = id => {
+      const t = TYPES[id];
+      return t && y >= t.from && t.maxClear >= ww.clearance && t.maxSpan >= reqSpan;
+    };
+    let validIds = (ww.types || [1, 2]).filter(fits);
     if (!validIds.length) {
-      // 早期年代未解锁斜拉桥(1970)或连续梁(1950)时，按净空自动回退至同年代历史桥型（钢桁/拱桥/悬索）
+      // 早期年代或白名单不足时，按净空与最小主跨自动回退至同年代合法桥型
+      validIds = Object.keys(TYPES).map(Number).filter(fits);
+    }
+    if (!validIds.length) {
       validIds = Object.values(TYPES).filter(t => y >= t.from && t.maxClear >= ww.clearance).map(t => t.id);
     }
-    // 选出最经济适用的默认推荐桥型
-    const effSpan = Math.max(span, ww.minSpan || 0);
-    const recId = validIds.find(id => TYPES[id].maxClear >= ww.clearance && TYPES[id].maxSpan >= Math.min(effSpan, ww.minSpan || effSpan)) || validIds[validIds.length - 1] || 1;
+    // 选出最经济适用的默认推荐桥型（400m+ 主航道禁墩优先斜拉桥，其次拱桥/悬索）
+    const effSpan = Math.max(span, reqSpan);
+    let recId = validIds.find(id => TYPES[id].maxSpan >= Math.min(effSpan, reqSpan || effSpan)) || validIds[validIds.length - 1] || 1;
+    if (ww.pier !== 'allow' && effSpan >= 320 && effSpan <= 700 && validIds.includes(5)) recId = 5;
     const approachLenM = ww.clearance >= 18 ? Math.round((ww.clearance / 0.032)) : Math.round(ww.clearance / 0.035);
 
     return {

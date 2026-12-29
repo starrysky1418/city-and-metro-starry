@@ -319,7 +319,7 @@
       const fm = CM.Fleet && CM.Fleet.formForLine ? CM.Fleet.formForLine(g, s.line, L, LF) : null, tf =fm && (fm.id === 'lrv' || fm.id === 'tram' || fm.id === 'apm' || fm.id === 'mono') ? fm.id : 'metro', pan = !!(fm && fm.panto);
       let k = s.id + '|' + s.type + '|' + hex + '|' + era + '|' + tf + (pan ? 'p' : '') + '|' + (cs.shift || 0) + '|' + n + '|' + cs.g.cum[n - 1].toFixed(4) + '|' + (A ? A.size + A.type + (A.v ? 'v' : '') + CM.Metro.platPhysicalLen(A,s.line) + CM.Metro.platForm(A,s.line) + '|' + (CM.StationDesign?.width(A,s.line)||0) + (CM.StationDesign?.flip(A,s.line)?'f':'') : '') + '|' + (B ? B.size + B.type + (B.v ? 'v' : '') + CM.Metro.platPhysicalLen(B,s.line) + CM.Metro.platForm(B,s.line) + '|' + (CM.StationDesign?.width(B,s.line)||0) + (CM.StationDesign?.flip(B,s.line)?'f':'') : '');   // 站台长度与形式（v3.9：岛式站处轨道分开）
       for(const st of [A,B]){const q=CM.StationDesign?.platform(st,s.line);if(q?.track)k+='|'+st.id+q.track+(q.end||1);}
-      k += '|' + (A.xp || '') + '|' + (B.xp || '') + '|' + (fm ? fm.tc : 2.4) + '|' + JSON.stringify(CM.RailView.ends(C, cs));
+      k += '|' + (A.xp || '') + '|' + (B.xp || '') + '|' + (fm ? fm.tc : 2.4) + '|br' + (s.bridgeType || 0) + '|' + JSON.stringify(CM.RailView.ends(C, cs));
       for (let i = 0; i < n; i += Math.max(1, n >> 3)) k += '|' + p[i][0].toFixed(4) + ',' + p[i][1].toFixed(4) + ',' + h[i].toFixed(3);
       k += '|' + p[n - 1][0].toFixed(4) + ',' + p[n - 1][1].toFixed(4) + ',' + h[n - 1].toFixed(3);
       const sig = hash(k), it = { kind: 'seg', sig: sig, cs: cs, era: era, rgb: U.hex2rgb(hex), id: s.id, tf: tf, pan: pan, tc: (fm && fm.tc) || 2.4 };
@@ -574,9 +574,13 @@
         const pw = top - 0.25 * MW;
         sweep(mB, F, i0, i1, function (i) { const h = Math.max(0, hs[i]), w = pw + sp(i) * MW; return [[-w, h], [-w, h + 1 * MH], [w, h], [w, h + 1 * MH]]; }, [[0, 1, par], [2, 3, par]], skipSt);
         tracks(dB, i0, i1, function (i) { return Math.max(0, hs[i]) + 0.04 * MH; });
-        // 桥墩（水中跨度放大）：早期为满宽砖墩（连成拱廊），未来为上部外扩的独柱，其余为柱身加盖梁
+        // 桥墩（水中跨度放大；跨水大桥由 Bridges3D 接管主塔/桥墩，避免通航孔内出现多余标准墩）
+        const brYear = (R.game && R.game.clock && R.game.clock.y) || 2020;
+        const brMap = (R.game && R.game.mapId) || CM.mapId || '';
+        const wSpans = CM.Bridges3D ? CM.Bridges3D.findSpans(F, i0, i1, city, MW, brYear, brMap, seg.bridgeType) : null;
         along(i0, i1, S.span * MW, S.span * MW * 0.5, function (x, z, ca, sa, h, d) {
           const yb = h - dep; if (yb < 2.6 * MH) return;
+          if (wSpans && wSpans.length && wSpans.some(sp => d >= sp.d0 - 6 * MW && d <= sp.d1 + 6 * MW)) return;
           if (city.waterDistAt(x, z) < 0 && Math.floor(d / (S.span * MW)) % 2) return;   // 水中隔一座取一座
           mB.al = 0;
           if (S.mat === 'brick') mB.box(x, z, ca, sa, S.pier[0] * MW / 2, top * 0.98, 0, yb, body, soffit);
@@ -593,14 +597,16 @@
           }
         });
         masts(i0, i1, false);
+        if (wSpans && wSpans.length) CM.Bridges3D.decorateCrossing({ mB, dB, F, hs, i0, i1, topW: top, MW, MH, city, night: N, year: brYear, mapId: brMap, forcedType: seg.bridgeType, spans: wSpans });
       } else if (k === 'W') {
-        // 低桥与坡道交界的截面可能略低于水面。桥面、栏杆与轨道共用抬升量。
-        const lowDeck = i => Math.max(0, hs[i]) + 0.04 * MH;
+        // 低桥与坡道交界的截面抬升至 2.2m 以上，彻底消除水面 Z-fighting；桥面、栏杆与轨道共用抬升量。
+        const lowDeck = i => Math.max(2.2 * MH, hs[i]) + 0.04 * MH;
         sweep(mB, F, i0, i1, function (i) { const h = lowDeck(i), tp = top + sp(i) * MW; return [[-tp, h], [tp, h], [tp, h - 1.6 * MH], [-tp, h - 1.6 * MH]]; }, [[0, 1, deck], [1, 2, band], [3, 0, band]]);
         const pw = top - 0.25 * MW;
         sweep(mB, F, i0, i1, function (i) { const h = lowDeck(i), w = pw + sp(i) * MW; return [[-w, h], [-w, h + 1 * MH], [w, h], [w, h + 1 * MH]]; }, [[0, 1, par], [2, 3, par]], skipSt);
         tracks(dB, i0, i1, function (i) { return lowDeck(i) + 0.04 * MH; });
         masts(i0, i1, false);
+        if (CM.Bridges3D) CM.Bridges3D.decorateCrossing({ mB, dB, F, hs, i0, i1, topW: top, MW, MH, city, night: N, year: (R.game && R.game.clock && R.game.clock.y) || 2020, mapId: (R.game && R.game.mapId) || CM.mapId || '', forcedType: seg.bridgeType });
       } else if (k === 'G' && tf === 'tram') {
         // 有轨电车：轨道嵌在铺面里、与路面齐平（现代线路为草坪轨道），两侧路缘，不设护栏
         const bed = it.era === 'current' || it.era === 'future' ? P.grass : P.pave, ew = (TO + 1.6) * MW, cw = 0.25 * MW;

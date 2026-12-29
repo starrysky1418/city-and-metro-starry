@@ -366,14 +366,29 @@
     const protNames = new Set(), locked = [], cellLen = new Map(), cellRoad = type === 'surface' && M.streetOn() ? new Map() : null;   // cellRoad：沿街铺设（v3.6）各格在道路上的长度
     let offStreetHeritage = 0;
     let hillHit = null, flatHillHit = null, protHit = null, waterHit = null, airHit = null;
-    let mountMask = null;
+    let mountMask = null, waterMask = null, waterZoneIds = null, forbidWaterHit = null;
     const airOk = !!(D.airport && D.airport.buildable);   // 运营中的机场可以地下穿越（台北松山）
     for (let i = 0; i + 1 < n; i++) {
       const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2, ds = cum[i + 1] - cum[i];
       const c = city.cellAt(mx, my);
       if (c < 0) { outside = true; continue; }
       if (JC && city.landFrac[c] >= 0.5) jl[JC[c]] += ds;
-      if (city.waterDistAt(mx, my) < 0) { waterC += ds; if (!waterHit) waterHit = [mx, my]; }
+      if (city.waterDistAt(mx, my) < 0) {
+        waterC += ds; if (!waterHit) waterHit = [mx, my];
+        if (!waterMask) waterMask = new Uint8Array(n);
+        waterMask[i] = 1; waterMask[i + 1] = 1;
+        if (CM.WaterwayZones) {
+          const zid = CM.WaterwayZones.zoneAt(city, mx, my);
+          if (zid) {
+            if (!waterZoneIds) waterZoneIds = new Array(n);
+            waterZoneIds[i] = zid; waterZoneIds[i + 1] = zid;
+            if (!forbidWaterHit && zid !== 'default' && CM.BridgesData) {
+              const br = CM.BridgesData.resolve(CM.mapId || '', (CM.game && CM.game.clock && CM.game.clock.y) || 2020, 400, zid);
+              if (!br.allowed) forbidWaterHit = [mx, my, br.waterway.name, br.reason];
+            }
+          }
+        }
+      }
       // 可建设范围按格判断（v2.2，见 City.lockState）；未开放范围里的风景区按所在区域提示，open 为该处的预计开放年份
       const rg0 = city.regions[city.region[c]], lk = city.cellLocked(c);
       if (rg0.scenic && !lk) {
@@ -422,9 +437,28 @@
     const rx = city.railCross ? city.railCross(pts) : { surf: [], via: [] };
     let jur = -1, jurMix = false;
     if (jl) { let best = 0, nJ = 0; for (let k = 0; k < jl.length; k++) { if (jl[k] > 0.3) nJ++; if (jl[k] > best) { best = jl[k]; jur = k; } } jurMix = nJ > 1; }
+    let maxWaterSpanM = 0, maxWaterZoneId = null, waterSpans = null;
+    if (waterMask) {
+      waterSpans = [];
+      let wi = 0;
+      while (wi < n) {
+        while (wi < n && !waterMask[wi]) wi++;
+        if (wi >= n) break;
+        const w0 = wi;
+        while (wi < n && waterMask[wi]) wi++;
+        const w1 = wi - 1;
+        const spM = (cum[w1] - cum[w0]) * CFG.CELL_M;
+        const zid = waterZoneIds ? (waterZoneIds[(w0 + w1) >> 1] || null) : null;
+        if (spM > 0) waterSpans.push({ spanM: spM, zoneId: zid });
+        if (spM > maxWaterSpanM) {
+          maxWaterSpanM = spM;
+          maxWaterZoneId = zid;
+        }
+      }
+    }
     const g = {
       jur, jurMix,
-      pts: pts, cum: cum, lenC: lenC, lenM: lenC * CFG.CELL_M, waterM: waterC * CFG.CELL_M, hillM: hillC * CFG.CELL_M, mountM: mountC * CFG.CELL_M, flatHillM: flatHillC * CFG.CELL_M, mountMask: mountMask, protM: protC * CFG.CELL_M, herM: herC * CFG.CELL_M, guardM: guardC * CFG.CELL_M, herHit: herHit,
+      pts: pts, cum: cum, lenC: lenC, lenM: lenC * CFG.CELL_M, waterM: waterC * CFG.CELL_M, maxWaterSpanM: maxWaterSpanM, maxWaterZoneId: maxWaterZoneId, waterSpans: waterSpans, waterMask: waterMask, waterZoneIds: waterZoneIds, forbidWaterHit: forbidWaterHit, hillM: hillC * CFG.CELL_M, mountM: mountC * CFG.CELL_M, flatHillM: flatHillC * CFG.CELL_M, mountMask: mountMask, protM: protC * CFG.CELL_M, herM: herC * CFG.CELL_M, guardM: guardC * CFG.CELL_M, herHit: herHit,
       protNames: Array.from(protNames), locked: locked, outside: outside, cellLen: cellLen, minRadiusM: minR * CFG.CELL_M,
       minRxy: minRi >= 0 ? pts[minRi] : null, minRi: minRi, radM: radM,
       spanStart: spanStart, arcs: pts.arcs || null, hillHit: hillHit, flatHillHit: flatHillHit, protHit: protHit, waterHit: waterHit,
@@ -510,30 +544,83 @@
       const uh = CFG.metro.height.underground;
       for (let i = 0; i < h.length; i++) if (g.mountMask[i]) h[i] = uh;
     }
-    if (!tiers) return h;
-    const ou = M.tierOffset('underground', tiers.underground.get(s.line) || 0), oe = M.tierOffset('elevated', tiers.elevated.get(s.line) || 0);
-    // 在站台内保持水平，出站后平滑回到线路原层。虚拟节点和区间另一端不被抬升。
-    const delta = st => {
-      if (!st || M.isVirt(st)) return null;
-      if (st.xp?.[1] !== s.line && !st.design) return null;
-      const type = M.platType(st, s.line);
-      if (type !== 'underground' && type !== 'elevated') return null;
-      const dy = M.tierOffset(type, M.platformTier(tiers, st, s.line)) - M.tierOffset(type, tiers[type]?.get(s.line) || 0);
-      return dy ? { type, dy } : null;
-    };
-    const da = delta(A), db = delta(B);
-    if (!ou && !oe && !da && !db) return h;
-    const L = g.lenC;
-    const approach = (st, d) => {
-      const half = Math.min(M.platHalfOf(st, null, s.line), L * 0.4);
-      return U.smooth(U.clamp(1 - (d - half) / Math.max(1e-6, Math.min(2.4, L / 2 - half)), 0, 1));
-    };
-    for (let i = 0; i < h.length; i++) {
-      const atA = g.cum[i] < L / 2, end = atA ? da : db;
-      const shift = end && end.type === (h[i] < 0 ? 'underground' : 'elevated')
-        ? end.dy * (atA ? approach(A, g.cum[i]) : approach(B, L - g.cum[i])) : 0;
-      if (h[i] < -1e-6) h[i] += (ou + shift) * h[i] / CFG.metro.height.underground;
-      else if (h[i] > 1e-6) h[i] += (oe + shift) * Math.min(1, h[i] / CFG.metro.height.elevated);
+    if (tiers) {
+      const ou = M.tierOffset('underground', tiers.underground.get(s.line) || 0), oe = M.tierOffset('elevated', tiers.elevated.get(s.line) || 0);
+      // 在站台内保持水平，出站后平滑回到线路原层。虚拟节点和区间另一端不被抬升。
+      const delta = st => {
+        if (!st || M.isVirt(st)) return null;
+        if (st.xp?.[1] !== s.line && !st.design) return null;
+        const type = M.platType(st, s.line);
+        if (type !== 'underground' && type !== 'elevated') return null;
+        const dy = M.tierOffset(type, M.platformTier(tiers, st, s.line)) - M.tierOffset(type, tiers[type]?.get(s.line) || 0);
+        return dy ? { type, dy } : null;
+      };
+      const da = delta(A), db = delta(B);
+      if (ou || oe || da || db) {
+        const L = g.lenC;
+        const approach = (st, d) => {
+          const half = Math.min(M.platHalfOf(st, null, s.line), L * 0.4);
+          return U.smooth(U.clamp(1 - (d - half) / Math.max(1e-6, Math.min(2.4, L / 2 - half)), 0, 1));
+        };
+        for (let i = 0; i < h.length; i++) {
+          const atA = g.cum[i] < L / 2, end = atA ? da : db;
+          const shift = end && end.type === (h[i] < 0 ? 'underground' : 'elevated')
+            ? end.dy * (atA ? approach(A, g.cum[i]) : approach(B, L - g.cum[i])) : 0;
+          if (h[i] < -1e-6) h[i] += (ou + shift) * h[i] / CFG.metro.height.underground;
+          else if (h[i] > 1e-6) h[i] += (oe + shift) * Math.min(1, h[i] / CFG.metro.height.elevated);
+        }
+      }
+    }
+    // 跨水桥梁平滑抬升（Starry 3.0 阶段一）：统一按单段连续跨水 ≥35 m 抬升，列车与 3D 桥梁共用同一高度数组
+    if (s.type !== 'underground' && g.maxWaterSpanM >= 35 && g.waterMask && CM.BridgesData) {
+      const MH = 2 / CFG.CELL_M, n = h.length, Lc = g.lenC;
+      const plat = CFG.metro.platformHalfM / CFG.CELL_M;
+      const pa = M.isVirt(A) ? 0 : Math.min(plat, Lc * 0.25), pb = M.isVirt(B) ? 0 : Math.min(plat, Lc * 0.25);
+      const mapId = CM.mapId || '', yr = (CM.game && CM.game.clock && CM.game.clock.y) || 2020;
+      let idx = 0;
+      while (idx < n) {
+        while (idx < n && !g.waterMask[idx]) idx++;
+        if (idx >= n) break;
+        const w0 = idx;
+        while (idx < n && g.waterMask[idx]) idx++;
+        const w1 = idx - 1;
+        const spanM = (g.cum[w1] - g.cum[w0]) * CFG.CELL_M;
+        if (spanM < 35) continue;
+        const wid = g.waterZoneIds ? g.waterZoneIds[(w0 + w1) >> 1] : undefined;
+        const res = CM.BridgesData.resolve(mapId, yr, spanM, wid || undefined);
+        const clr = res.minClearance || 8;
+        const targetM = spanM <= 100
+          ? Math.min(10, Math.max(4.5, clr + 2.2))
+          : Math.min(52, Math.max(9.5, clr + 2.4));
+        const baseM = Math.max(0, h[w0] / MH, h[w1] / MH);
+        const availA = Math.max(0, (g.cum[w0] - pa) * CFG.CELL_M);
+        const availB = Math.max(0, (Lc - pb - g.cum[w1]) * CFG.CELL_M);
+        const maxLiftM = Math.min(availA, availB) * 0.055;
+        const finalM = Math.min(targetM, Math.max(baseM, 9.4) + Math.max(2.6, maxLiftM));
+        const finalH = finalM * MH;
+        const rampC = Math.max(80, Math.min(520, Math.abs(finalM - Math.min(0, h[0] / MH, h[n - 1] / MH)) / 0.045)) / CFG.CELL_M;
+        for (let i = 0; i < n; i++) {
+          if (g.mountMask && g.mountMask[i]) continue;
+          if (i >= w0 && i <= w1) {
+            // 非地下区段跨水时，整段水面必须保持在桥梁净空高度，绝不允许在河中央直接入水变隧道
+            if (finalH > h[i]) h[i] = finalH;
+          } else if (i < w0 && g.cum[i] > pa) {
+            const dist = g.cum[w0] - g.cum[i];
+            const effR = Math.min(rampC, Math.max(0.05, g.cum[w0] - pa));
+            if (dist < effR && finalH > h[i]) {
+              const t = U.smooth(1 - dist / effR);
+              h[i] = h[i] + (finalH - h[i]) * t;
+            }
+          } else if (i > w1 && Lc - g.cum[i] > pb) {
+            const dist = g.cum[i] - g.cum[w1];
+            const effR = Math.min(rampC, Math.max(0.05, Lc - pb - g.cum[w1]));
+            if (dist < effR && finalH > h[i]) {
+              const t = U.smooth(1 - dist / effR);
+              h[i] = h[i] + (finalH - h[i]) * t;
+            }
+          }
+        }
+      }
     }
     return h;
   };
@@ -2390,9 +2477,33 @@
     const hk = city.heritage ? city.heritage[c] : 0;   // 历史城区的拆迁（v2.6）：老建筑密集，补偿与保护费用更高
     return U.clamp((city.pop[c] + city.jobs[c]) / 2500, 0.15, 1.6) * (1 - city.taken[c]) * (hk && CFG.cost.heritage ? CFG.cost.heritage.demolish : 1);
   };
-  M.trackCost = function (g, type, year, sysK) {
+  // 解析主跨实际生效的桥型 ID（消除“自动推荐桥型 → 手动点同一桥型”被误判改建的重复收费风险）
+  M.effectiveBridgeType = function (g, type, year, bridgeType) {
+    if (type === 'underground' || !g || (g.maxWaterSpanM || 0) < 35 || !CM.BridgesData) return 0;
+    const br = CM.BridgesData.resolve(CM.mapId || '', year || 2020, g.maxWaterSpanM, g.maxWaterZoneId || undefined);
+    if (!br || !br.allowed) return 0;
+    const picked = (bridgeType && br.validTypes && br.validTypes.find(function (t) { return t.id === bridgeType; })) || br.recommendedType;
+    return picked ? picked.id : 0;
+  };
+  // 按各段连续水面分别计算加权跨水造价系数（小河按低桥系数，主江按大桥系数，不互相污染）
+  M.bridgeCostK = function (g, type, year, bridgeType) {
+    if (type === 'underground' || !g || (g.maxWaterSpanM || 0) < 35 || !CM.BridgesData) return 1;
+    const spans = g.waterSpans && g.waterSpans.length ? g.waterSpans : [{ spanM: g.maxWaterSpanM, zoneId: g.maxWaterZoneId }];
+    let totalW = 0, weighted = 0;
+    for (const sp of spans) {
+      totalW += sp.spanM;
+      if (sp.spanM < 35) { weighted += sp.spanM; continue; }
+      const br = CM.BridgesData.resolve(CM.mapId || '', year || 2020, sp.spanM, sp.zoneId || undefined);
+      if (!br || !br.allowed) { weighted += sp.spanM; continue; }
+      const picked = (bridgeType && br.validTypes && br.validTypes.find(function (t) { return t.id === bridgeType; })) || br.recommendedType;
+      weighted += sp.spanM * (picked && picked.costK ? picked.costK : 1);
+    }
+    return totalW > 0 ? weighted / totalW : 1;
+  };
+  M.trackCost = function (g, type, year, sysK, bridgeType) {
     const ci = costIndex(year), C = CFG.cost;
-    let v = g.lenM / 1000 * C.trackPerKm[type] + g.waterM / 1000 * C.riverPerKm[type];
+    const bk = M.bridgeCostK(g, type, year, bridgeType);
+    let v = g.lenM / 1000 * C.trackPerKm[type] + g.waterM / 1000 * C.riverPerKm[type] * bk;
     if (type === 'underground') v += g.hillM / 1000 * C.hillPerKm + g.protM / 1000 * C.protectedPerKm + M.heritageTrack(g);
     else if (g.mountM > 1) v += g.mountM / 1000 * (Math.max(0, C.trackPerKm.underground - C.trackPerKm[type]) + C.hillPerKm);
     v += M.railCrossCost(g, type);
@@ -2838,7 +2949,9 @@
       if (full) { touched.add(id); res.paidLen[id] = g.lenM; }
       if (full && !shared) {
         const rn = M.railCrossN(g, s.type);
-        item('construction', (base && base.length ? '改建轨道 ' : '新建轨道 ') + lbl + '（' + U.fmtKm(g.lenM) + (g.waterM > 1 ? '，' + (s.type === 'underground' ? '越江隧道 ' : '跨江桥梁 ') + U.fmtKm(g.waterM) : '') + (rn ? '，' + (s.type === 'underground' ? '下穿' : '上跨') + '铁路 ' + rn + ' 处' : '') + '）', M.trackCost(g, s.type, year, trK(s, s.type)), id);
+        const bk = M.bridgeCostK(g, s.type, year, s.bridgeType);
+        const brTag = s.type !== 'underground' && bk !== 1 ? ' ×' + bk.toFixed(2) : '';
+        item('construction', (base && base.length ? '改建轨道 ' : '新建轨道 ') + lbl + '（' + U.fmtKm(g.lenM) + (g.waterM > 1 ? '，' + (s.type === 'underground' ? '越江隧道 ' : '跨江桥梁 ') + U.fmtKm(g.waterM) + brTag : '') + (rn ? '，' + (s.type === 'underground' ? '下穿' : '上跨') + '铁路 ' + rn + ' 处' : '') + '）', M.trackCost(g, s.type, year, trK(s, s.type), s.bridgeType), id);
         const dm = M.trackDemolition(city, g, s.type, year, undefined, M.sysStreet(line));
         item('demolition', '沿线拆迁 ' + lbl, dm.cost, id);
         res.demolitions.push.apply(res.demolitions, dm.cells);
@@ -2846,6 +2959,18 @@
         const gd = M.segmentGrade(draft, s);
         if (gd.track > 0) item('construction', '高速线路附加（' + gd.kmh + ' km/h）· ' + lbl, g.lenM / 1000 * C.trackPerKm[s.type] * gd.track * ci, id);
       } else if (o && !shared) {
+        const isLiteMode = !!(CM.game && CM.game.ruleset === 'lite');
+        const effOld = M.effectiveBridgeType(g, s.type, year, o.bridgeType);
+        const effNew = M.effectiveBridgeType(g, s.type, year, s.bridgeType);
+        if (!isLiteMode && s.type !== 'underground' && effOld && effNew && effOld !== effNew && CM.BridgesData) {
+          const newK = M.bridgeCostK(g, s.type, year, effNew);
+          const btNew = CM.BridgesData.TYPES[effNew];
+          const rebuildCost = g.waterM / 1000 * C.riverPerKm[s.type] * newK * 0.65 * ci * (trK(s, s.type) ?? 1) * (g.jur >= 0 ? CM.Juris.costK(g.jur, year) : 1);
+          touched.add(id);
+          res.changes.mod.push('改建跨江桥梁 ' + lbl + ' → ' + (btNew ? btNew.short : '新桥型'));
+          res.affectedLines.add(s.line);
+          item('upgrade', '改建跨江桥梁（' + (btNew ? btNew.short : '新桥型') + ' ×' + newK.toFixed(2) + '）· ' + lbl, rebuildCost, id);
+        }
         const gd = M.segmentGrade(draft, s), ogd = M.segmentGrade(off, o);
         if (gd.kmh > ogd.kmh) {
           touched.add(id);
@@ -2905,6 +3030,7 @@
       const streetRun = s.type === 'surface' && M.sysStreet(line) != null && g.offStreetHeritageM <= 1;
       if (site && !streetRun && (oldHeritage > 1 ? addsImpact(g.herM + g.guardM, oldHeritage) : g.herM > 1 || g.guardM > 1) && s.type !== 'underground' && g.herHit) conflict({ type: 'protected', kind: 'seg', ref: id, x: g.herHit[0], y: g.herHit[1], msg: g.herHit[3] === 2 ? lbl + '：地面/高架轨道将穿过「' + g.herHit[2] + '」，这里只能走地下' : lbl + '：地面/高架轨道将穿过历史城区「' + g.herHit[2] + '」，这里只能走地下', how: g.herHit[3] === 2 ? '改为地下线，或绕开保护范围。' : '改为地下线，或绕开历史城区。', fixes: s.tk ? tkFix.concat(toUnder, editSeg) : undefined });
       if (site && addsImpact(g.protM, oldLandmark) && s.type !== 'underground') conflict({ type: 'protected', kind: 'seg', ref: id, x: g.protHit[0], y: g.protHit[1], msg: lbl + '：地面/高架轨道将穿过受保护建筑「' + g.protNames.join('、') + '」', how: '历史建筑和重要地标不能拆除。改为地下从下方穿越（需加固费用），或调整线形绕开。', fixes: tkFix.concat(toUnder, editSeg) });
+      if (site && s.type !== 'underground' && g.forbidWaterHit) conflict({ type: 'protected', kind: 'seg', ref: id, x: g.forbidWaterHit[0], y: g.forbidWaterHit[1], msg: lbl + '：' + g.forbidWaterHit[3], how: '该水域禁止架设地面/高架桥梁，请改为地下隧道穿越，或调整线形绕开禁桥河段。', fixes: tkFix.concat(toUnder, editSeg) });
       // 通往地图外设施接驳口的区段（机场线等）可以穿过尚未开放的区域（区段上不能设站，车站仍须建在已开放区域）；永久不开放的区域除外
       const pEnd = CM.Fac && (CM.Fac.isPortalStation(A) || CM.Fac.isPortalStation(B));
       if (site) for (const lk of g.locked) if ((!pEnd || lk.open == null) && !oldLocked.has(lk.name)) conflict({ type: 'locked', kind: 'seg', ref: id, x: lk.x, y: lk.y, msg: lbl + '：经过尚未开放的区域「' + lk.name + '」', how: lk.open == null ? '该区域' + U.regionLock(lk) + '，线路不能穿过。用「修改」工具拖动控制点绕开。' : '该区域' + U.regionLock(lk) + '，开放前不能建设。用「修改」工具拖动控制点绕开，或等区域开放后再建。', fixes: s.tk ? tkFix.concat(editSeg) : [editSeg, { label: '删除该区段', op: 'removeSeg', seg: id }] });
