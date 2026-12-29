@@ -133,6 +133,7 @@
         taskBtn,
         hb('development', 'building', '城市发展', function () { self.openTop('development'); }),
         hb('stats', 'chart', '城市统计', function () { self.openStats(); }, 'ui.stats'),
+        hb('wiki', 'book', '轨道交通百科', function () { if (window.StarryWiki) window.StarryWiki.open(self.g(), ''); }),
         hb('theme', 'moon', '深色模式', function () { self.toggleTheme(); }, 'ui.theme'),
         hb('settings', 'gear', '设置', function () { self.showSettings(); }),
         hb('menu', 'menu', '菜单', function (e) { self.showMenu(e.currentTarget); })));
@@ -2808,6 +2809,7 @@
       g ? item(CM.Settings.get('immersive') ? 'eye' : 'eyeOff', CM.Settings.get('immersive') ? '显示界面' : '沉浸模式', function () { self.toggleImmersive(); }, CM.Keys.hint('ui.hideUI')) : null,
       // 窄屏（手机）顶栏收起了深浅模式与设置按钮，在菜单里提供
       narrowItem(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', document.documentElement.dataset.theme === 'dark' ? '浅色模式' : '深色模式', function () { self.toggleTheme(); }),
+      narrowItem('book', '轨道交通百科', function () { if (window.StarryWiki) window.StarryWiki.open(self.g(), ''); }),
       narrowItem('gear', '设置', function () { self.showSettings(); }),
       h('hr'),
       item('home', '返回主菜单', function () { self.backToMenu(); }));
